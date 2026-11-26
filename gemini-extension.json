@@ -1,0 +1,14 @@
+{
+  "name": "23step",
+  "version": "1.0.0",
+  "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP.",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "23step": {
+      "httpUrl": "https://mcp.23step.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${STEP23_MCP_KEY}"
+      }
+    }
+  }
+}
