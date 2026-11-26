@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/marketplace.schema.json",
+  "name": "23step",
+  "owner": {
+    "name": "23step",
+    "url": "https://23step.com"
+  },
+  "metadata": {
+    "description": "Official 23step plugin catalog for OpenAI Codex.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "23step",
+      "version": "1.0.0",
+      "source": "./plugins/codex",
+      "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP."
+    }
+  ]
+}

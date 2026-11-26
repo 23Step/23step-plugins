@@ -1,0 +1,14 @@
+{
+  "name": "23step",
+  "version": "1.0.0",
+  "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP.",
+  "author": {
+    "name": "23step",
+    "url": "https://23step.com"
+  },
+  "homepage": "https://23step.com",
+  "repository": "https://github.com/23Step/23step-plugins",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

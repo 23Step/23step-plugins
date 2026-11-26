@@ -1,0 +1,19 @@
+{
+  "name": "23step",
+  "owner": {
+    "name": "23step",
+    "url": "https://23step.com"
+  },
+  "metadata": {
+    "description": "Official 23step plugin catalog for Cursor.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "23step",
+      "source": "./plugins/cursor",
+      "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP.",
+      "version": "1.0.0"
+    }
+  ]
+}

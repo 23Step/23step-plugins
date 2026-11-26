@@ -1,0 +1,18 @@
+{
+  "name": "23step",
+  "displayName": "23step",
+  "version": "1.0.0",
+  "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "23step",
+    "url": "https://23step.com"
+  },
+  "homepage": "https://23step.com",
+  "repository": "https://github.com/23Step/23step-plugins",
+  "suggestedPrompts": [
+    "Summarize my most recent 23step runs and highlight any failed steps",
+    "List open Catch, Aegis, and SchemaWatch tasks for this repo and help fix the top issue",
+    "Search 23step Lore wiki pages for architecture notes on this repository"
+  ]
+}
