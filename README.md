@@ -63,6 +63,23 @@ python3 scripts/sync_and_validate.py --sync
 python3 -m unittest discover -s tests -v
 ```
 
+### Ephemeral E2E Container (`step23-plugins-e2e`)
+
+Run full isolated end-to-end tests against all five real harness CLIs (`claude`, `codex`, `cursor-agent`, `gemini`, and `agy`) inside a fresh ephemeral Docker container:
+
+```bash
+# Build step23-plugins-e2e:latest (if needed) and run all 5 harness checks hermetically
+./e2e/run.sh
+
+# Force rebuild image or test a single harness
+./e2e/run.sh --build
+./e2e/run.sh claude
+
+# Also test against live 23step MCP (or a local 23step server at host.docker.internal)
+STEP23_MCP_KEY="st_YOUR_KEY" ./e2e/run.sh
+STEP23_MCP_KEY="st_YOUR_KEY" STEP23_MCP_URL="http://host.docker.internal:8080/mcp" ./e2e/run.sh live
+```
+
 ## License
 
 [MIT](LICENSE)

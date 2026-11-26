@@ -30,9 +30,10 @@ SKILL_TARGETS = [
 ]
 
 ASSET_TARGETS = [
-    (ROOT / "plugins" / "cursor" / "assets", ["logo.svg"]),
-    (ROOT / "plugins" / "codex" / "assets", ["logo.svg", "logo.png"]),
-    (ROOT / "plugins" / "antigravity" / "assets", ["logo.svg"]),
+    (ROOT / "plugins" / "claude" / "assets", [("logo.png", "icon.png")]),
+    (ROOT / "plugins" / "cursor" / "assets", [("logo.svg", "logo.svg")]),
+    (ROOT / "plugins" / "codex" / "assets", [("logo.svg", "logo.svg"), ("logo.png", "logo.png")]),
+    (ROOT / "plugins" / "antigravity" / "assets", [("logo.svg", "logo.svg")]),
 ]
 
 BRIDGE_TARGETS = [
@@ -63,16 +64,17 @@ def sync_all() -> None:
             shutil.rmtree(target)
         shutil.copytree(SHARED_SKILLS, target)
 
-    for target_dir, filenames in ASSET_TARGETS:
+    for target_dir, mappings in ASSET_TARGETS:
         target_dir.mkdir(parents=True, exist_ok=True)
+        expected_names = {dst_name for _, dst_name in mappings}
         for existing in list(target_dir.iterdir()):
-            if existing.name not in filenames:
+            if existing.name not in expected_names:
                 if existing.is_dir():
                     shutil.rmtree(existing)
                 else:
                     existing.unlink()
-        for fname in filenames:
-            shutil.copy2(SHARED_ASSETS / fname, target_dir / fname)
+        for src_name, dst_name in mappings:
+            shutil.copy2(SHARED_ASSETS / src_name, target_dir / dst_name)
 
     for dst in BRIDGE_TARGETS:
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -155,12 +157,12 @@ def check_shared_sync(errors: list[str]) -> None:
             if (SHARED_SKILLS / rel).read_bytes() != (target / rel).read_bytes():
                 errors.append(f"Skill content drift in {(target / rel).relative_to(ROOT)} (run with --sync)")
 
-    for target_dir, filenames in ASSET_TARGETS:
-        for fname in filenames:
-            dst = target_dir / fname
+    for target_dir, mappings in ASSET_TARGETS:
+        for src_name, dst_name in mappings:
+            dst = target_dir / dst_name
             if not dst.is_file():
                 errors.append(f"Missing synced asset: {dst.relative_to(ROOT)}")
-            elif dst.read_bytes() != (SHARED_ASSETS / fname).read_bytes():
+            elif dst.read_bytes() != (SHARED_ASSETS / src_name).read_bytes():
                 errors.append(f"Asset drift in {dst.relative_to(ROOT)} (run with --sync)")
 
     for dst in BRIDGE_TARGETS:
@@ -209,6 +211,11 @@ def validate_claude(errors: list[str]) -> None:
             errors.append("Invalid Claude plugin.json name")
         if "hooks" in manifest:
             errors.append("Claude plugin.json must not declare hooks")
+        icon = manifest.get("icon")
+        if not icon or not (pdir / icon).is_file():
+            errors.append(f"Claude plugin.json icon missing: {icon}")
+        if not str(manifest.get("privacyPolicyUrl") or "").startswith("https://"):
+            errors.append("Claude plugin.json must declare an https:// privacyPolicyUrl")
     mcp = load_json(pdir / ".mcp.json", errors)
     if isinstance(mcp, dict):
         srv = (mcp.get("mcpServers") or {}).get("23step") or {}
