@@ -7,6 +7,8 @@
     "url": "https://23step.com"
   },
   "homepage": "https://23step.com",
+  "privacyPolicyUrl": "https://23step.com/privacy",
+  "icon": "./assets/icon.png",
   "repository": "https://github.com/23Step/23step-plugins",
   "license": "MIT",
   "keywords": [

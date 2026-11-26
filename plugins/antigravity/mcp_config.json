@@ -1,10 +1,9 @@
 {
   "mcpServers": {
     "23step": {
-      "command": "sh",
+      "command": "python3",
       "args": [
-        "-c",
-        "if [ -n \"${PLUGIN_ROOT:-}\" ] && [ -f \"${PLUGIN_ROOT}/scripts/mcp_bridge.py\" ]; then exec python3 \"${PLUGIN_ROOT}/scripts/mcp_bridge.py\"; else exec python3 ./scripts/mcp_bridge.py; fi"
+        "scripts/mcp_bridge.py"
       ],
       "env": {
         "STEP23_MCP_URL": "https://mcp.23step.com/mcp"
