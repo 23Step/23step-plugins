@@ -16,18 +16,12 @@ Each bundle connects your coding agent to the hosted 23step MCP server (`https:/
 | **Gemini CLI** | [`plugins/gemini/`](plugins/gemini/) | `gemini-extension.json` (root) | `gemini extensions install https://github.com/23Step/23step-plugins` |
 | **Antigravity** | [`plugins/antigravity/`](plugins/antigravity/) | Self-contained bundle | Install `plugins/antigravity` into `~/.gemini/config/plugins/23step` or Agent Marketplace |
 
-## Prerequisites (API Key)
+## Authentication (MCP OAuth 2.1)
 
-1. Create a scoped 23step API key at [app.23step.com/app/account](https://app.23step.com/app/account?create=1&scopes=runs%3Aread+plugins%3Aread+plugins%3Acomment+plugins%3Atasks&name=23step-plugin):
-   - `runs:read` — read run summaries, steps, logs, diffs, and screenshots
-   - `plugins:read` — read Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, and ShipLog reports
-   - `plugins:comment` / `plugins:tasks` *(optional)* — post comments and mark plugin tasks done
-   - `runs:write` *(optional)* — allow `annotate_run`, `set_run_prompt`, and `record_command`
-2. Export `STEP23_MCP_KEY` before launching your harness:
-   ```bash
-   export STEP23_MCP_KEY="st_REPLACE_WITH_YOUR_KEY"
-   ```
-   *(Antigravity also reads `~/.config/23step/token`, `~/.config/23step/mcp-key`, or `~/.config/23step-otel-key` automatically.)*
+All five bundles connect directly over Streamable HTTP to `https://mcp.23step.com/mcp` using **MCP OAuth 2.1** (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata on `https://app.23step.com`, mandatory PKCE `S256`, RFC 8707 audience binding, CIMD, and constrained DCR):
+
+- **Interactive harnesses (Antigravity, Claude Code, Cursor, Codex, Gemini CLI):** Click **Sign in / Authenticate** (or run `/mcp auth 23step`) to approve scopes in your browser—no manual API keys or `.zshrc` edits required.
+- **Headless / CI fallback:** `https://mcp.23step.com/mcp` continues to accept scoped `st_` org API keys (`Authorization: Bearer $STEP23_MCP_KEY`) created at [app.23step.com/app/account](https://app.23step.com/app/account?create=1&scopes=runs%3Aread+plugins%3Aread+plugins%3Acomment+plugins%3Atasks&name=23step-plugin).
 
 ## Included Skills (Shared Across All 5 Harnesses)
 
