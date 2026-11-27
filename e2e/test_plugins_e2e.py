@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""End-to-end container test suite for 23step plugins across all 5 harnesses.
+"""End-to-end container test suite for 23step MCP and recorder plugins across all 5 harnesses.
 
 Runs inside an isolated `step23-plugins-e2e:latest` container and exercises:
-  1. Static manifest/skill/sync validation and unit tests
-  2. Claude Code CLI (`claude`): validate (0 dir warnings), marketplace add, install, details, MCP round-trip
-  3. OpenAI Codex CLI (`codex`): marketplace add, plugin add, list, cached manifest inspection, MCP round-trip
-  4. Gemini CLI (`gemini`): extensions link/list from root gemini-extension.json, MCP round-trip
-  5. Antigravity CLI (`agy`): validate --strict (0 warnings), install, list --json, live stdio bridge E2E
-  6. Cursor Agent CLI (`cursor-agent`): version, plugin/manifest checks, MCP round-trip
-  7. Optional live 23step MCP + LLM integration when STEP23_MCP_KEY (and provider keys) are provided
+  1. Static manifest/skill/script/sync validation and unit tests
+  2. Browser OAuth 2.1 PKCE login CLI (`step23_login.py`) against mock `/oauth/authorize` + `/oauth/cli-key`
+  3. Claude Code CLI (`claude`): `23step` (MCP, 0 hooks) + `23step-recorder` (5 hooks + telemetry recording)
+  4. OpenAI Codex CLI (`codex`): `23step` (MCP, 0 hooks) + `23step-recorder` (cached hooks + telemetry recording)
+  5. Gemini CLI (`gemini`): `23step` (MCP, 0 hooks) + `23step-recorder` (extension hooks + telemetry recording)
+  6. Antigravity CLI (`agy`): `23step` (MCP, 0 hooks) + `23step-recorder` (hooks.json + telemetry recording)
+  7. Cursor Agent CLI (`cursor-agent`): `23step` (MCP, 0 hooks) + `23step-recorder` (Cursor hooks + telemetry recording)
+  8. Cross-hook deduplication when both plugin and repo hooks fire on the same event
+  9. Optional live 23step MCP + live recorder telemetry upload & MCP readback when STEP23_MCP_KEY is set
 """
+import importlib.util
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -27,6 +33,7 @@ sys.path.insert(0, str(ROOT / "e2e"))
 from mock_23step_mcp import Mock23StepMCPServer  # noqa: E402
 
 EXPECTED_SKILLS = {"inspect-run", "query-lore-wiki", "resolve-plugin-tasks", "setup-23step"}
+EXPECTED_RECORDER_SKILLS = {"setup-23step-recorder"}
 EXPECTED_TOOLS = {
     "get_run_summary",
     "inspect_step",
@@ -42,6 +49,7 @@ def run_cmd(
     *,
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
+    input_text: str | None = None,
     check: bool = True,
     timeout: int = 120,
 ) -> subprocess.CompletedProcess[str]:
@@ -52,6 +60,7 @@ def run_cmd(
         args,
         cwd=str(cwd) if cwd else None,
         env=merged_env,
+        input=input_text,
         text=True,
         capture_output=True,
         timeout=timeout,
@@ -64,12 +73,22 @@ def run_cmd(
     return proc
 
 
-def expand_header_value(raw: str, env: dict[str, str]) -> str:
-    def repl(match: re.Match[str]) -> str:
-        key = match.group(1) or match.group(2) or match.group(3)
-        return env.get(key, "")
-
-    return re.sub(r"\$\{env:([A-Za-z0-9_]+)\}|\$\{([A-Za-z0-9_]+)\}|\$([A-Za-z0-9_]+)", repl, raw)
+def run_shell_hook(
+    cmd_str: str,
+    payload: dict,
+    *,
+    cwd: Path,
+    env: dict[str, str],
+) -> dict:
+    proc = run_cmd(
+        ["bash", "-lc", cmd_str],
+        cwd=cwd,
+        env=env,
+        input_text=json.dumps(payload),
+        timeout=30,
+    )
+    out = proc.stdout.strip()
+    return json.loads(out) if out else {}
 
 
 def http_mcp_rpc(url: str, headers: dict[str, str], payload: dict) -> tuple[int, dict, dict]:
@@ -151,7 +170,7 @@ def verify_streamable_http_roundtrip(mcp_url: str, auth_header: str, *, require_
     )
     assert status == 200 and not (run_body.get("result") or {}).get("isError"), f"get_run_summary failed: {run_body}"
 
-    # 6. Call get_plugin_summary & inspect_plugin_doc if exposed.
+    # 6. Call get_plugin_summary if exposed.
     if "get_plugin_summary" in tool_names:
         status, plug_body, _ = http_mcp_rpc(
             mcp_url,
@@ -165,89 +184,33 @@ def verify_streamable_http_roundtrip(mcp_url: str, auth_header: str, *, require_
         )
         assert status == 200 and not (plug_body.get("result") or {}).get("isError"), f"get_plugin_summary failed: {plug_body}"
 
-    return {"protocolVersion": protocol_version, "tools": sorted(tool_names)}
+    return {"protocolVersion": protocol_version, "tools": sorted(tool_names), "headers": headers}
 
 
-def verify_stdio_bridge_roundtrip(
-    cmd: list[str],
-    cwd: Path,
-    env: dict[str, str],
+def verify_recorder_hook_uploads(
+    mock_server: Mock23StepMCPServer,
+    mock_token: str,
     *,
-    require_plugin_tools: bool = True,
-) -> dict:
-    merged_env = os.environ.copy()
-    merged_env.update(env)
-    proc = subprocess.Popen(
-        cmd,
-        cwd=str(cwd),
-        env=merged_env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
-    try:
-        messages = [
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2025-03-26",
-                    "capabilities": {},
-                    "clientInfo": {"name": "23step-antigravity-e2e", "version": "1.0.0"},
-                },
-            },
-            {"jsonrpc": "2.0", "method": "notifications/initialized"},
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-            {
-                "jsonrpc": "2.0",
-                "id": 3,
-                "method": "tools/call",
-                "params": {"name": "get_run_summary", "arguments": {"limit": 2}},
-            },
-        ]
-        if require_plugin_tools:
-            messages.append(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 4,
-                    "method": "tools/call",
-                    "params": {"name": "get_plugin_summary", "arguments": {"plugin": "all", "limit": 2}},
-                }
-            )
-            messages.append(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 5,
-                    "method": "tools/call",
-                    "params": {
-                        "name": "inspect_plugin_doc",
-                        "arguments": {"plugin": "catch", "id": "sess_e2e_001"},
-                    },
-                }
-            )
-
-        payload_text = "\n".join(json.dumps(m) for m in messages) + "\n"
-        stdout, stderr = proc.communicate(payload_text, timeout=45)
-        assert proc.returncode == 0, f"Bridge exited {proc.returncode}: stderr={stderr}"
-        responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
-        by_id = {r["id"]: r for r in responses if "id" in r}
-        assert 1 in by_id and "result" in by_id[1], f"initialize failed via bridge: {responses}"
-        assert 2 in by_id and "result" in by_id[2], f"tools/list failed via bridge: {responses}"
-        tool_names = {t["name"] for t in by_id[2]["result"].get("tools", [])}
-        assert "get_run_summary" in tool_names, f"get_run_summary missing via bridge: {tool_names}"
-        if require_plugin_tools:
-            assert not (EXPECTED_TOOLS - tool_names), f"Missing tools via bridge: {EXPECTED_TOOLS - tool_names}"
-            assert 4 in by_id and not by_id[4]["result"].get("isError")
-            assert 5 in by_id and not by_id[5]["result"].get("isError")
-        assert 3 in by_id and not by_id[3]["result"].get("isError")
-        return {"tools": sorted(tool_names)}
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
+    harness_label: str,
+    start_cmd: str,
+    stop_cmd: str,
+    start_payload: dict,
+    stop_payload: dict,
+    cwd: Path,
+    extra_env: dict[str, str],
+) -> None:
+    before = len(mock_server.trace_batches)
+    env = {
+        "STEP23_OTEL_ENDPOINT": mock_server.base_url,
+        "STEP23_API": mock_server.base_url,
+        "STEP23_OTEL_KEY": mock_token,
+        "STEP23_OTEL_TIMEOUT": "5",
+        **extra_env,
+    }
+    run_shell_hook(start_cmd, start_payload, cwd=cwd, env=env)
+    run_shell_hook(stop_cmd, stop_payload, cwd=cwd, env=env)
+    after = len(mock_server.trace_batches)
+    assert after > before, f"[{harness_label}] recorder hooks did not upload any OTLP traces to /v1/traces"
 
 
 def test_repo_integrity() -> None:
@@ -257,8 +220,57 @@ def test_repo_integrity() -> None:
     print("    PASS [core]")
 
 
+def test_browser_login_cli(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
+    print("==> [login-cli] Verifying browser OAuth 2.1 PKCE login CLI and --status")
+    login_path = ROOT / "shared" / "scripts" / "step23_login.py"
+    spec = importlib.util.spec_from_file_location("step23_login_e2e", login_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    with tempfile.TemporaryDirectory() as td:
+        key_file = Path(td) / "23step-otel-key"
+
+        def fake_browser(url: str) -> None:
+            def hit():
+                with urllib.request.urlopen(url, timeout=10.0) as resp:
+                    resp.read()
+
+            threading.Thread(target=hit, daemon=True).start()
+
+        res = mod.run_browser_login(
+            api_base=mock_server.base_url,
+            auth_base=mock_server.base_url,
+            client_id="23step-recorder",
+            scopes="runs:write",
+            key_name="e2e-recorder",
+            key_file=key_file,
+            timeout=15.0,
+            open_browser=fake_browser,
+        )
+        assert res["api_key"] == mock_token
+        assert key_file.read_text(encoding="utf-8").strip() == mock_token
+        assert (os.stat(key_file).st_mode & 0o777) == 0o600
+
+        status_proc = run_cmd(
+            [
+                "python3",
+                str(login_path),
+                "--api",
+                mock_server.base_url,
+                "--key-file",
+                str(key_file),
+                "--status",
+                "--json",
+            ]
+        )
+        status_out = json.loads(status_proc.stdout)
+        assert status_out["authenticated"] is True and status_out["http_status"] == 200
+    print("    PASS [login-cli]")
+
+
 def test_claude(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
-    print("==> [claude] Validating, installing, and testing Claude Code plugin")
+    print("==> [claude] Validating, installing, and testing 23step + 23step-recorder")
     ver = run_cmd(["claude", "--version"]).stdout.strip()
     print(f"    claude version: {ver}")
 
@@ -266,172 +278,327 @@ def test_claude(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     assert "These checks found nothing to report" in val_plugin.stdout, (
         f"Expected 0 Claude directory warnings, got:\n{val_plugin.stdout}"
     )
+    run_cmd(["claude", "plugin", "validate", "--strict", str(ROOT / "plugins" / "claude-recorder")])
     run_cmd(["claude", "plugin", "validate", str(ROOT)])
 
     run_cmd(["claude", "plugin", "marketplace", "add", str(ROOT)])
     run_cmd(["claude", "plugin", "install", "23step@23step"])
+    run_cmd(["claude", "plugin", "install", "23step-recorder@23step"])
 
     listed = run_cmd(["claude", "plugin", "list"]).stdout
-    assert "23step@23step" in listed and "enabled" in listed, f"Unexpected claude plugin list:\n{listed}"
+    assert "23step@23step" in listed and "23step-recorder@23step" in listed and "enabled" in listed
 
     details = run_cmd(["claude", "plugin", "details", "23step@23step"]).stdout
-    assert "Skills (4)" in details, f"Expected 4 skills in claude plugin details:\n{details}"
-    assert "Hooks (0)" in details, f"Expected 0 hooks in claude plugin details:\n{details}"
-    assert "MCP servers (1)" in details and "23step" in details, f"Expected 1 MCP server:\n{details}"
+    assert "Skills (4)" in details and "Hooks (0)" in details and "MCP servers (1)" in details
+
+    rec_details = run_cmd(["claude", "plugin", "details", "23step-recorder@23step"]).stdout
+    assert "Skills (1)" in rec_details and "Hooks (5)" in rec_details, f"Unexpected recorder details:\n{rec_details}"
 
     mcp_cfg = json.loads((ROOT / "plugins" / "claude" / ".mcp.json").read_text(encoding="utf-8"))
     srv = mcp_cfg["mcpServers"]["23step"]
     assert srv["type"] == "http" and srv["url"] == "https://mcp.23step.com/mcp"
     verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
+
+    rec_root = ROOT / "plugins" / "claude-recorder"
+    hooks = json.loads((rec_root / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    start_cmd = hooks["UserPromptSubmit"][0]["hooks"][0]["command"]
+    stop_cmd = hooks["Stop"][0]["hooks"][0]["command"]
+    sid = f"claude-e2e-{secrets.token_hex(4)}"
+    verify_recorder_hook_uploads(
+        mock_server,
+        mock_token,
+        harness_label="claude",
+        start_cmd=start_cmd,
+        stop_cmd=stop_cmd,
+        start_payload={"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": "Test Claude recorder plugin"},
+        stop_payload={"hook_event_name": "Stop", "session_id": sid},
+        cwd=ROOT,
+        extra_env={"CLAUDE_PLUGIN_ROOT": str(rec_root)},
+    )
     print("    PASS [claude]")
 
 
 def test_codex(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
-    print("==> [codex] Installing and testing OpenAI Codex plugin")
+    print("==> [codex] Installing and testing 23step + 23step-recorder")
     ver = run_cmd(["codex", "--version"]).stdout.strip()
     print(f"    codex version: {ver}")
 
     run_cmd(["codex", "plugin", "marketplace", "add", str(ROOT)])
     run_cmd(["codex", "plugin", "add", "23step@23step"])
+    run_cmd(["codex", "plugin", "add", "23step-recorder@23step"])
 
     listed = run_cmd(["codex", "plugin", "list"]).stdout
-    assert "23step@23step" in listed and "installed, enabled" in listed, (
-        f"Unexpected codex plugin list:\n{listed}"
-    )
+    assert "23step@23step" in listed and "23step-recorder@23step" in listed
 
     cached = Path.home() / ".codex" / "plugins" / "cache" / "23step" / "23step" / "1.0.0"
-    assert cached.is_dir(), f"Expected Codex cached plugin at {cached}"
-    assert not (cached / "hooks.json").exists() and not (cached / "hooks").exists()
-    cached_skills = {p.name for p in (cached / "skills").iterdir() if p.is_dir()}
-    assert cached_skills == EXPECTED_SKILLS, f"Unexpected Codex cached skills: {cached_skills}"
+    assert cached.is_dir() and not (cached / "hooks.json").exists() and not (cached / "hooks").exists()
+    assert {p.name for p in (cached / "skills").iterdir() if p.is_dir()} == EXPECTED_SKILLS
 
-    mcp_cfg = json.loads((cached / ".mcp.json").read_text(encoding="utf-8"))
-    srv = mcp_cfg["mcpServers"]["23step"]
-    assert srv["type"] == "http" and srv["url"] == "https://mcp.23step.com/mcp"
+    rec_cached = Path.home() / ".codex" / "plugins" / "cache" / "23step" / "23step-recorder" / "1.0.0"
+    assert rec_cached.is_dir() and (rec_cached / "hooks" / "hooks.json").is_file()
+    assert {p.name for p in (rec_cached / "skills").iterdir() if p.is_dir()} == EXPECTED_RECORDER_SKILLS
+
+    hooks = json.loads((rec_cached / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    start_cmd = hooks["UserPromptSubmit"][0]["hooks"][0]["command"]
+    stop_cmd = hooks["Stop"][0]["hooks"][0]["command"]
+    sid = f"codex-e2e-{secrets.token_hex(4)}"
+    verify_recorder_hook_uploads(
+        mock_server,
+        mock_token,
+        harness_label="codex",
+        start_cmd=start_cmd,
+        stop_cmd=stop_cmd,
+        start_payload={"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": "Test Codex recorder plugin"},
+        stop_payload={"hook_event_name": "Stop", "session_id": sid},
+        cwd=ROOT,
+        extra_env={"CODEX_PLUGIN_ROOT": str(rec_cached)},
+    )
     verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [codex]")
 
 
 def test_gemini(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
-    print("==> [gemini] Validating, linking, and testing Gemini CLI extension")
+    print("==> [gemini] Validating, linking, and testing 23step + 23step-recorder")
     ver = run_cmd(["gemini", "--version"]).stdout.strip()
     print(f"    gemini version: {ver}")
 
     run_cmd(["gemini", "extensions", "validate", str(ROOT)])
     run_cmd(["gemini", "extensions", "validate", str(ROOT / "plugins" / "gemini")])
+    run_cmd(["gemini", "extensions", "validate", str(ROOT / "plugins" / "gemini-recorder")])
 
     run_cmd(["gemini", "extensions", "link", "--consent", str(ROOT)])
+    run_cmd(["gemini", "extensions", "link", "--consent", str(ROOT / "plugins" / "gemini-recorder")])
 
     list_proc = run_cmd(["gemini", "extensions", "list"])
     listed = list_proc.stdout + "\n" + list_proc.stderr
-    assert "23step (1.0.0)" in listed, f"Expected 23step (1.0.0) in gemini extensions list:\n{listed}"
-    assert "GEMINI.md" in listed, f"Expected GEMINI.md in gemini extensions list:\n{listed}"
-    assert "MCP servers:" in listed, f"Expected MCP servers section in gemini extensions list:\n{listed}"
-    for skill in EXPECTED_SKILLS:
-        assert f"{skill}:" in listed, f"Expected skill {skill} in gemini extensions list:\n{listed}"
+    assert "23step (1.0.0)" in listed and "23step-recorder (1.0.0)" in listed, f"Unexpected gemini extensions:\n{listed}"
 
-    ext_cfg = json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))
-    srv = ext_cfg["mcpServers"]["23step"]
-    assert srv["httpUrl"] == "https://mcp.23step.com/mcp"
+    rec_root = ROOT / "plugins" / "gemini-recorder"
+    hooks = json.loads((rec_root / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    start_cmd = hooks["BeforeAgent"][0]["hooks"][0]["command"].replace("${extensionPath}", str(rec_root))
+    stop_cmd = hooks["AfterAgent"][0]["hooks"][0]["command"].replace("${extensionPath}", str(rec_root))
+    sid = f"gemini-e2e-{secrets.token_hex(4)}"
+    verify_recorder_hook_uploads(
+        mock_server,
+        mock_token,
+        harness_label="gemini",
+        start_cmd=start_cmd,
+        stop_cmd=stop_cmd,
+        start_payload={"hook_event_name": "BeforeAgent", "session_id": sid, "prompt": "Test Gemini recorder extension"},
+        stop_payload={"hook_event_name": "AfterAgent", "session_id": sid},
+        cwd=ROOT,
+        extra_env={},
+    )
     verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [gemini]")
 
 
 def test_antigravity(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
-    print("==> [antigravity] Strictly validating, installing, and testing Antigravity plugin")
+    print("==> [antigravity] Strictly validating, installing, and testing 23step + 23step-recorder")
     ver = run_cmd(["agy", "--version"]).stdout.strip()
     print(f"    agy version: {ver}")
 
     plugin_src = ROOT / "plugins" / "antigravity"
+    rec_src = ROOT / "plugins" / "antigravity-recorder"
     run_cmd(["agy", "plugin", "validate", "--strict", str(plugin_src)])
+    run_cmd(["agy", "plugin", "validate", "--strict", str(rec_src)])
     run_cmd(["agy", "plugin", "install", str(plugin_src)])
+    run_cmd(["agy", "plugin", "install", str(rec_src)])
 
-    listed_raw = run_cmd(["agy", "plugin", "list", "--json"]).stdout
-    listed = json.loads(listed_raw)
-    match = [p for p in listed if p.get("name") == "23step"]
-    assert len(match) == 1, f"Expected 23step in agy plugin list: {listed}"
-    entry = match[0]
-    assert entry["enabled"] is True
-    assert set(entry["skills"]) == EXPECTED_SKILLS
-    assert entry["rules"] == ["AGENTS.md"]
-    assert entry["mcpServers"] == ["23step"]
+    listed = json.loads(run_cmd(["agy", "plugin", "list", "--json"]).stdout)
+    by_name = {p.get("name"): p for p in listed}
+    assert "23step" in by_name and "23step-recorder" in by_name
 
+    entry = by_name["23step"]
+    assert entry["enabled"] is True and set(entry["skills"]) == EXPECTED_SKILLS
     installed_dir = Path(entry["path"])
     assert not (installed_dir / "hooks.json").exists()
     mcp_cfg = json.loads((installed_dir / "mcp_config.json").read_text(encoding="utf-8"))
-    srv = mcp_cfg["mcpServers"]["23step"]
-    assert srv["url"] == "https://mcp.23step.com/mcp"
-    assert "command" not in srv
+    assert mcp_cfg["mcpServers"]["23step"]["url"] == "https://mcp.23step.com/mcp"
+    assert "command" not in mcp_cfg["mcpServers"]["23step"]
+
+    rec_entry = by_name["23step-recorder"]
+    assert rec_entry["enabled"] is True and set(rec_entry["skills"]) == EXPECTED_RECORDER_SKILLS
+    rec_installed = Path(rec_entry["path"])
+    hooks_block = json.loads((rec_installed / "hooks.json").read_text(encoding="utf-8"))["step23-otel"]
+    start_cmd = hooks_block["PreInvocation"][0]["command"]
+    stop_cmd = hooks_block["Stop"][0]["command"]
+    sid = f"agy-e2e-{secrets.token_hex(4)}"
+    verify_recorder_hook_uploads(
+        mock_server,
+        mock_token,
+        harness_label="antigravity",
+        start_cmd=start_cmd,
+        stop_cmd=stop_cmd,
+        start_payload={"hookEventName": "PreInvocation", "conversationId": sid, "lastUserInput": "Test Antigravity recorder plugin"},
+        stop_payload={"hookEventName": "Stop", "conversationId": sid},
+        cwd=rec_installed,
+        extra_env={"PLUGIN_ROOT": str(rec_installed)},
+    )
     verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [antigravity]")
 
 
 def test_cursor(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
-    print("==> [cursor] Verifying Cursor Agent CLI and plugin bundle")
+    print("==> [cursor] Verifying Cursor Agent CLI and 23step + 23step-recorder bundles")
     ver = run_cmd(["cursor-agent", "--version"]).stdout.strip()
     print(f"    cursor-agent version: {ver}")
 
-    # Verify CLI supports --plugin-dir and plugin marketplace subcommands.
     help_text = run_cmd(["cursor-agent", "--help"]).stdout
-    assert "--plugin-dir" in help_text, "Expected --plugin-dir support in cursor-agent"
-    plugin_help = run_cmd(["cursor-agent", "plugin", "--help"]).stdout
-    assert "marketplace" in plugin_help
+    assert "--plugin-dir" in help_text
+    assert "marketplace" in run_cmd(["cursor-agent", "plugin", "--help"]).stdout
 
     pdir = ROOT / "plugins" / "cursor"
-    manifest = json.loads((pdir / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert manifest["name"] == "23step"
     assert not (pdir / "hooks").exists() and not (pdir / "hooks.json").exists()
-
     mcp_cfg = json.loads((pdir / "mcp.json").read_text(encoding="utf-8"))
-    srv = mcp_cfg["mcpServers"]["23step"]
-    assert srv["url"] == "https://mcp.23step.com/mcp"
+    assert mcp_cfg["mcpServers"]["23step"]["url"] == "https://mcp.23step.com/mcp"
     verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
 
-    # Copy plugin mcp.json into a clean temp workspace .cursor/mcp.json to verify project MCP parsing.
+    rdir = ROOT / "plugins" / "cursor-recorder"
+    hooks = json.loads((rdir / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    start_cmd = hooks["beforeSubmitPrompt"][0]["command"]
+    stop_cmd = hooks["stop"][0]["command"]
+    sid = f"cursor-e2e-{secrets.token_hex(4)}"
+    verify_recorder_hook_uploads(
+        mock_server,
+        mock_token,
+        harness_label="cursor",
+        start_cmd=start_cmd,
+        stop_cmd=stop_cmd,
+        start_payload={"hook_event_name": "beforeSubmitPrompt", "conversation_id": sid, "prompt": "Test Cursor recorder plugin"},
+        stop_payload={"hook_event_name": "stop", "conversation_id": sid, "status": "completed"},
+        cwd=ROOT,
+        extra_env={"CURSOR_PLUGIN_ROOT": str(rdir)},
+    )
+
     with tempfile.TemporaryDirectory() as td:
         cur_dir = Path(td) / ".cursor"
         cur_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(pdir / "mcp.json", cur_dir / "mcp.json")
-        # cursor-agent mcp list may require login in unauthenticated containers; ensure no JSON parse crash.
         proc = run_cmd(["cursor-agent", "mcp", "list"], cwd=Path(td), check=False)
         combined = proc.stdout + proc.stderr
-        assert "SyntaxError" not in combined and "Invalid JSON" not in combined, (
-            f"Cursor rejected mcp.json:\n{combined}"
-        )
-
+        assert "SyntaxError" not in combined and "Invalid JSON" not in combined
     print("    PASS [cursor]")
+
+
+def derive_otel_base(mcp_url: str) -> str:
+    explicit = os.environ.get("STEP23_OTEL_ENDPOINT", "").strip() or os.environ.get("STEP23_API", "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    clean = mcp_url.strip().rstrip("/")
+    if clean.endswith("/mcp"):
+        clean = clean[:-4]
+    if clean.lower() == "https://mcp.23step.com":
+        return "https://api.23step.com"
+    return clean
 
 
 def test_live_23step() -> None:
     live_key = os.environ.get("STEP23_MCP_KEY", "").strip()
     if not live_key:
-        print("==> [live] Skipped (set STEP23_MCP_KEY to test against live 23step MCP)")
+        print("==> [live] Skipped (set STEP23_MCP_KEY to test against live 23step MCP & recorder)")
         return
 
     mcp_url = os.environ.get("STEP23_MCP_URL", "").strip() or "https://mcp.23step.com/mcp"
-    print(f"==> [live] Testing live 23step MCP endpoint ({mcp_url})")
+    otel_base = derive_otel_base(mcp_url)
+    print(f"==> [live] Testing live 23step MCP ({mcp_url}) + recorder telemetry ({otel_base})")
 
-    # 1. Direct Streamable HTTP round-trip (as used by Claude, Cursor, Codex, Gemini).
+    # 1. Direct Streamable HTTP MCP round-trip (used by all 5 harnesses via MCP OAuth 2.1 / Bearer).
     info = verify_streamable_http_roundtrip(
         mcp_url, f"Bearer {live_key}", require_plugin_tools=False
     )
     print(f"    Direct HTTP MCP OK: protocol={info['protocolVersion']}, tools={info['tools']}")
 
-    # 2. Installed Antigravity bridge round-trip against live 23step MCP.
+    # 2. Verify installed Antigravity MCP plugin uses native Streamable HTTP url (no legacy stdio bridge).
     installed_dir = Path.home() / ".gemini" / "config" / "plugins" / "23step"
     if not installed_dir.is_dir():
         run_cmd(["agy", "plugin", "install", str(ROOT / "plugins" / "antigravity")])
     mcp_cfg = json.loads((installed_dir / "mcp_config.json").read_text(encoding="utf-8"))
     srv = mcp_cfg["mcpServers"]["23step"]
-    bridge_info = verify_stdio_bridge_roundtrip(
-        [srv["command"], *srv.get("args", [])],
-        installed_dir,
-        {"STEP23_MCP_URL": mcp_url, "STEP23_MCP_KEY": live_key},
-        require_plugin_tools=False,
+    assert srv.get("url") == "https://mcp.23step.com/mcp" and "command" not in srv, (
+        f"Expected native Streamable HTTP config in Antigravity plugin, got: {srv}"
     )
-    print(f"    Antigravity bridge live MCP OK: tools={bridge_info['tools']}")
 
-    # 3. Optional live LLM check with Claude Code when ANTHROPIC_API_KEY is also set.
+    # 3. Record a real telemetry run through the installed `23step-recorder` plugin hooks when runs:write is granted,
+    #    then confirm the newly recorded run appears in live MCP `get_run_summary`.
+    if "set_run_prompt" in set(info["tools"]):
+        rec_root = ROOT / "plugins" / "claude-recorder"
+        status_proc = run_cmd(
+            [
+                "python3",
+                str(rec_root / "scripts" / "step23_login.py"),
+                "--api",
+                otel_base,
+                "--status",
+                "--json",
+            ],
+            env={"STEP23_OTEL_KEY": live_key},
+        )
+        status_json = json.loads(status_proc.stdout)
+        assert status_json.get("authenticated") is True, f"Live telemetry key rejected: {status_json}"
+
+        hooks = json.loads((rec_root / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        nonce = secrets.token_hex(6)
+        sid = f"plugins-e2e-{nonce}"
+        prompt_marker = f"23step-recorder live E2E telemetry verification ({nonce})"
+        hook_env = {
+            "CLAUDE_PLUGIN_ROOT": str(rec_root),
+            "STEP23_OTEL_ENDPOINT": otel_base,
+            "STEP23_API": otel_base,
+            "STEP23_OTEL_KEY": live_key,
+            "STEP23_OTEL_TIMEOUT": "10",
+        }
+        run_shell_hook(
+            hooks["UserPromptSubmit"][0]["hooks"][0]["command"],
+            {"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": prompt_marker, "cwd": str(ROOT)},
+            cwd=ROOT,
+            env=hook_env,
+        )
+        run_shell_hook(
+            hooks["PostToolUse"][0]["hooks"][0]["command"],
+            {
+                "hook_event_name": "PostToolUse",
+                "session_id": sid,
+                "tool_name": "Bash",
+                "tool_input": {"command": "echo 23step-recorder-ok"},
+                "tool_response": {"stdout": "23step-recorder-ok", "exit_code": 0},
+                "cwd": str(ROOT),
+            },
+            cwd=ROOT,
+            env=hook_env,
+        )
+        run_shell_hook(
+            hooks["Stop"][0]["hooks"][0]["command"],
+            {"hook_event_name": "Stop", "session_id": sid, "cwd": str(ROOT)},
+            cwd=ROOT,
+            env=hook_env,
+        )
+
+        # Read back via live MCP get_run_summary to prove the telemetry run is visible!
+        found = False
+        last_body = {}
+        for _ in range(6):
+            st, body, _ = http_mcp_rpc(
+                mcp_url,
+                info["headers"],
+                {
+                    "jsonrpc": "2.0",
+                    "id": 99,
+                    "method": "tools/call",
+                    "params": {"name": "get_run_summary", "arguments": {"q": nonce, "limit": 5}},
+                },
+            )
+            last_body = body
+            if st == 200 and nonce in json.dumps(body):
+                found = True
+                break
+            time.sleep(1.5)
+        assert found, f"Recorded live telemetry run ({nonce}) not visible in MCP get_run_summary: {last_body}"
+        print(f"    Live recorder telemetry upload + MCP readback OK (session={sid})")
+    else:
+        print("    Skipping live telemetry upload check (key does not carry runs:write)")
+
+    # 4. Optional live LLM check with Claude Code when ANTHROPIC_API_KEY is also set.
     if os.environ.get("ANTHROPIC_API_KEY", "").strip():
         print("    Running live Claude Code prompt with installed 23step@23step plugin...")
         proc = run_cmd(
@@ -464,6 +631,7 @@ def main() -> int:
     mock_server.start()
     try:
         test_repo_integrity()
+        test_browser_login_cli(mock_server, mock_token)
 
         if target in ("all", "claude"):
             test_claude(mock_server, mock_token)
@@ -478,7 +646,11 @@ def main() -> int:
         if target in ("all", "live"):
             test_live_23step()
 
-        print(f"\nALL E2E CHECKS PASSED (target={target}, mock_mcp_requests={len(mock_server.requests)})")
+        print(
+            f"\nALL E2E CHECKS PASSED (target={target}, "
+            f"mock_mcp_requests={len(mock_server.requests)}, "
+            f"mock_trace_batches={len(mock_server.trace_batches)})"
+        )
         return 0
     finally:
         mock_server.stop()

@@ -2,59 +2,76 @@
 
 Official plugins and extensions for **[23step](https://23step.com)** across **Claude Code**, **Cursor**, **OpenAI Codex**, **Gemini CLI**, and **Antigravity**.
 
-Each bundle connects your coding agent to the hosted 23step MCP server (`https://mcp.23step.com/mcp`) and adds reusable skills for inspecting recorded runs, logs, diffs, screenshots, and Session Marketplace reports (**Catch**, **Aegis**, **Attest**, **Lore**, **Stride**, **SchemaWatch**, **TestForge**, and **ShipLog**).
+This repository ships **two separate plugin bundles** so teams can adopt MCP inspection and telemetry recording independently:
 
-> **Zero plugin hooks:** None of these plugins ship lifecycle hooks or download local binaries. They strictly work with whatever session data 23step already records. To record new sessions from your machine or repositories, see [23step.com/getting-started](https://23step.com/getting-started).
+1. **`23step` (Pure MCP + OAuth 2.1, zero hooks):** Connects your coding agent to `https://mcp.23step.com/mcp` with reusable skills for inspecting recorded runs, logs, diffs, screenshots, and Session Marketplace reports (**Catch**, **Aegis**, **Attest**, **Lore**, **Stride**, **SchemaWatch**, **TestForge**, and **ShipLog**). Ships **no lifecycle hooks** and executes **no local binaries** for fast public directory review.
+2. **`23step-recorder` (Opt-in Telemetry Recorder):** Ships lifecycle hooks (`step23_otel.py` / `cursor_step23_otel.py`) and a zero-dependency **browser OAuth 2.1 PKCE login CLI** (`step23_login.py`, matching `23step login`) to stream coding-agent telemetry to `https://api.23step.com/v1/traces`. Hooks fail open when unauthenticated and deduplicate automatically alongside repository/global `hooks.sh` installs.
 
 ## Supported Harnesses
+
+### 1. `23step` — MCP Inspection & Session Marketplace (Zero Hooks)
 
 | Harness | Bundle Path | Root Catalog / Entry | Install Command |
 | :--- | :--- | :--- | :--- |
 | **Claude Code** | [`plugins/claude/`](plugins/claude/) | `.claude-plugin/marketplace.json` | `/plugin marketplace add 23Step/23step-plugins` → `/plugin install 23step@23step` |
-| **Cursor** | [`plugins/cursor/`](plugins/cursor/) | `.cursor-plugin/marketplace.json` | Add `23Step/23step-plugins` as a marketplace or install from Cursor Marketplace |
-| **OpenAI Codex** | [`plugins/codex/`](plugins/codex/) | `.agents/plugins/marketplace.json` | `codex plugin marketplace add 23Step/23step-plugins` → `/plugins` |
+| **Cursor** | [`plugins/cursor/`](plugins/cursor/) | `.cursor-plugin/marketplace.json` | Add `23Step/23step-plugins` as a marketplace → install `23step` |
+| **OpenAI Codex** | [`plugins/codex/`](plugins/codex/) | `.agents/plugins/marketplace.json` | `codex plugin marketplace add 23Step/23step-plugins` → `codex plugin add 23step@23step` |
 | **Gemini CLI** | [`plugins/gemini/`](plugins/gemini/) | `gemini-extension.json` (root) | `gemini extensions install https://github.com/23Step/23step-plugins` |
-| **Antigravity** | [`plugins/antigravity/`](plugins/antigravity/) | Self-contained bundle | Install `plugins/antigravity` into `~/.gemini/config/plugins/23step` or Agent Marketplace |
+| **Antigravity** | [`plugins/antigravity/`](plugins/antigravity/) | Self-contained bundle | `agy plugin install ./plugins/antigravity` or Agent Marketplace |
 
-## Authentication (MCP OAuth 2.1)
+### 2. `23step-recorder` — Telemetry Recording Hooks + Browser Login CLI
 
-All five bundles connect directly over Streamable HTTP to `https://mcp.23step.com/mcp` using **MCP OAuth 2.1** (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata on `https://app.23step.com`, mandatory PKCE `S256`, RFC 8707 audience binding, CIMD, and constrained DCR):
+| Harness | Bundle Path | Install Command |
+| :--- | :--- | :--- |
+| **Claude Code** | [`plugins/claude-recorder/`](plugins/claude-recorder/) | `/plugin install 23step-recorder@23step` |
+| **Cursor** | [`plugins/cursor-recorder/`](plugins/cursor-recorder/) | Install `23step-recorder` from the `23Step/23step-plugins` marketplace |
+| **OpenAI Codex** | [`plugins/codex-recorder/`](plugins/codex-recorder/) | `codex plugin add 23step-recorder@23step` (then trust in `/hooks`) |
+| **Gemini CLI** | [`plugins/gemini-recorder/`](plugins/gemini-recorder/) | `gemini extensions link ./plugins/gemini-recorder` |
+| **Antigravity** | [`plugins/antigravity-recorder/`](plugins/antigravity-recorder/) | `agy plugin install ./plugins/antigravity-recorder` |
 
-- **Interactive harnesses (Antigravity, Claude Code, Cursor, Codex, Gemini CLI):** Click **Sign in / Authenticate** (or run `/mcp auth 23step`) to approve scopes in your browser—no manual API keys or `.zshrc` edits required.
-- **Headless / CI fallback:** `https://mcp.23step.com/mcp` continues to accept scoped `st_` org API keys (`Authorization: Bearer $STEP23_MCP_KEY`) created at [app.23step.com/app/account](https://app.23step.com/app/account?create=1&scopes=runs%3Aread+plugins%3Aread+plugins%3Acomment+plugins%3Atasks&name=23step-plugin).
+## Authentication
 
-## Included Skills (Shared Across All 5 Harnesses)
+### MCP Plugin (`23step`): Native MCP OAuth 2.1
 
-Canonical sources live in [`shared/skills/`](shared/skills/) and are synced into every harness bundle:
+All five `23step` bundles connect directly over Streamable HTTP to `https://mcp.23step.com/mcp` using **MCP OAuth 2.1** (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata on `https://app.23step.com`, mandatory PKCE `S256`, RFC 8707 audience binding, CIMD, and constrained DCR):
 
-- **`inspect-run`** — Progressive-disclosure debugging and handoff (`get_run_summary` → `search_run_logs` / `inspect_step` → `get_step_image`).
-- **`resolve-plugin-tasks`** — Triage and resolve open tasks across Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, and ShipLog (`get_plugin_summary` → `inspect_plugin_doc` → `comment_plugin` / `complete_plugin_task`).
-- **`query-lore-wiki`** — Search and consult 23step Lore living engineering wiki pages grounded in past sessions.
-- **`setup-23step`** — Configure `STEP23_MCP_KEY`, verify scopes, and test MCP connectivity.
+- **Interactive harnesses:** Click **Sign in / Authenticate** (or run `/mcp auth 23step`) to approve scopes in your browser.
+- **Headless / CI fallback:** `https://mcp.23step.com/mcp` also accepts scoped `st_` API keys (`Authorization: Bearer $STEP23_MCP_KEY`).
 
-## Launching in Official Directories
+### Recorder Plugin (`23step-recorder`): Browser Login CLI
 
-Once this repository is flipped from **private** to **public** (`https://github.com/23Step/23step-plugins`):
+Run the browser OAuth 2.1 PKCE login CLI once to mint a revocable `runs:write` key and save it atomically to `~/.config/23step-otel-key` (`chmod 600`):
 
-1. **Claude Code (`claude-plugins-official`):**
-   - Run `claude plugin validate ./plugins/claude` locally.
-   - Submit `23Step/23step-plugins` (`plugins/claude`) at [claude.ai/directory/manage](https://claude.ai/directory/manage).
-2. **Cursor Plugin Marketplace:**
-   - Submit `23Step/23step-plugins` (`plugins/cursor` / `.cursor-plugin/marketplace.json`) via Cursor's marketplace submission flow, or register in Cursor Team Marketplaces immediately.
-3. **OpenAI Codex Directory:**
-   - Users can immediately run `codex plugin marketplace add 23Step/23step-plugins`; submit `plugins/codex` to OpenAI's public plugin directory when publishing officially.
-4. **Gemini CLI Extension Gallery:**
-   - Users can immediately run `gemini extensions install https://github.com/23Step/23step-plugins`; submit the public repo URL to [geminicli.com/extensions](https://geminicli.com/extensions).
-5. **Antigravity Agent Marketplace:**
-   - Package and submit [`plugins/antigravity/`](plugins/antigravity/) (contains `plugin.json`, `mcp_config.json`, `scripts/mcp_bridge.py`, `rules/AGENTS.md`, `skills/`, and `assets/logo.svg`).
+```bash
+# If the 23step binary is installed:
+23step login
+
+# Or run the zero-dependency Python login CLI bundled inside every 23step-recorder plugin:
+python3 <recorder-plugin-dir>/scripts/step23_login.py
+
+# Check authentication status without printing any secret:
+python3 <recorder-plugin-dir>/scripts/step23_login.py --status
+```
+
+Hooks automatically deduplicate (`claim_cross_hook_event`) if a repository also installs hooks via [23step.com/getting-started](https://23step.com/getting-started) (`hooks.sh`).
+
+## Included Skills
+
+- **`23step` (shared across all 5 harnesses via [`shared/skills/`](shared/skills/)):**
+  - `inspect-run` — Progressive-disclosure debugging and handoff
+  - `resolve-plugin-tasks` — Triage and resolve open Session Marketplace plugin tasks
+  - `query-lore-wiki` — Search and consult 23step Lore living engineering wiki pages
+  - `setup-23step` — Verify MCP OAuth 2.1 connectivity and scopes
+- **`23step-recorder` (shared across all 5 harnesses via [`shared/recorder-skills/`](shared/recorder-skills/)):**
+  - `setup-23step-recorder` — Run the browser login CLI, verify `/v1/traces` auth status, and troubleshoot recording
 
 ## Development & Validation
 
-Edit shared skills, brand assets, or the Antigravity MCP bridge under `shared/`, then sync and validate all five bundles:
+Sync canonical hook scripts from a sibling `23Step.com` checkout, sync all 10 bundles (5 MCP + 5 recorder), and validate:
 
 ```bash
-python3 scripts/sync_and_validate.py --sync
-python3 -m unittest discover -s tests -v
+python3 scripts/sync_and_validate.py --sync --from-core ../23Step.com
+python3 -W error -m unittest discover -s tests -v
 ```
 
 ### Ephemeral E2E Container (`step23-plugins-e2e`)
@@ -62,16 +79,15 @@ python3 -m unittest discover -s tests -v
 Run full isolated end-to-end tests against all five real harness CLIs (`claude`, `codex`, `cursor-agent`, `gemini`, and `agy`) inside a fresh ephemeral Docker container:
 
 ```bash
-# Build step23-plugins-e2e:latest (if needed) and run all 5 harness checks hermetically
+# Run all 5 MCP + recorder plugin checks hermetically
 ./e2e/run.sh
 
 # Force rebuild image or test a single harness
 ./e2e/run.sh --build
 ./e2e/run.sh claude
 
-# Also test against live 23step MCP (or a local 23step server at host.docker.internal)
-STEP23_MCP_KEY="st_YOUR_KEY" ./e2e/run.sh
-STEP23_MCP_KEY="st_YOUR_KEY" STEP23_MCP_URL="http://host.docker.internal:8080/mcp" ./e2e/run.sh live
+# Also test against live 23step MCP + live telemetry upload & readback
+STEP23_MCP_KEY="st_YOUR_KEY" ./e2e/run.sh live
 ```
 
 ## License

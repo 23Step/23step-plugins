@@ -1,0 +1,25 @@
+{
+  "name": "23step-recorder",
+  "displayName": "23step Recorder",
+  "version": "1.0.0",
+  "description": "Automatically record Cursor agent telemetry (prompts, tool calls, shell commands, thoughts, and responses) to 23step via lifecycle hooks and browser OAuth login.",
+  "author": {
+    "name": "23step",
+    "url": "https://23step.com"
+  },
+  "homepage": "https://23step.com",
+  "repository": "https://github.com/23Step/23step-plugins",
+  "license": "MIT",
+  "logo": "assets/logo.svg",
+  "keywords": [
+    "23step",
+    "telemetry",
+    "otel",
+    "hooks",
+    "observability",
+    "recording"
+  ],
+  "hooks": "hooks/hooks.json",
+  "skills": "skills/",
+  "rules": "rules/"
+}
