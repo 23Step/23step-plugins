@@ -1,13 +1,7 @@
 {
   "mcpServers": {
     "23step": {
-      "command": "python3",
-      "args": [
-        "scripts/mcp_bridge.py"
-      ],
-      "env": {
-        "STEP23_MCP_URL": "https://mcp.23step.com/mcp"
-      }
+      "url": "https://mcp.23step.com/mcp"
     }
   }
 }

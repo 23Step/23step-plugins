@@ -36,9 +36,7 @@ ASSET_TARGETS = [
     (ROOT / "plugins" / "antigravity" / "assets", [("logo.svg", "logo.svg")]),
 ]
 
-BRIDGE_TARGETS = [
-    ROOT / "plugins" / "antigravity" / "scripts" / "mcp_bridge.py",
-]
+BRIDGE_TARGETS: list[Path] = []
 
 ANTIGRAVITY_ALLOWED_FIELDS = {
     "name",
@@ -236,14 +234,15 @@ def validate_cursor(errors: list[str]) -> None:
             rel = manifest.get(key)
             if not rel or not (pdir / rel).exists():
                 errors.append(f"Cursor manifest path '{key}' missing: {rel}")
+            elif str(rel).startswith("./"):
+                errors.append(f"Cursor manifest path '{key}' must not start with './': {rel}")
     mcp = load_json(pdir / "mcp.json", errors)
     if isinstance(mcp, dict):
         srv = (mcp.get("mcpServers") or {}).get("23step") or {}
         if srv.get("url") != EXPECTED_MCP_URL:
             errors.append("Cursor mcp.json must point to production url")
-        auth = (srv.get("headers") or {}).get("Authorization", "")
-        if "${env:STEP23_MCP_KEY}" not in auth:
-            errors.append("Cursor mcp.json must use ${env:STEP23_MCP_KEY}")
+        if "headers" in srv:
+            errors.append("Cursor mcp.json should use native MCP OAuth 2.1 instead of static headers")
     rule_path = pdir / "rules" / "23step.mdc"
     if not rule_path.is_file() or not parse_frontmatter(rule_path.read_text(encoding="utf-8")):
         errors.append("Cursor rules/23step.mdc must exist with valid frontmatter")
@@ -272,12 +271,8 @@ def validate_codex(errors: list[str]) -> None:
     mcp = load_json(pdir / ".mcp.json", errors)
     if isinstance(mcp, dict):
         srv = (mcp.get("mcpServers") or {}).get("23step") or {}
-        if (
-            srv.get("type") != "http"
-            or srv.get("url") != EXPECTED_MCP_URL
-            or srv.get("bearer_token_env_var") != "STEP23_MCP_KEY"
-        ):
-            errors.append("Codex .mcp.json must declare type='http', production url, and bearer_token_env_var")
+        if srv.get("type") != "http" or srv.get("url") != EXPECTED_MCP_URL:
+            errors.append("Codex .mcp.json must declare type='http' and production url")
 
 
 def validate_gemini(errors: list[str]) -> None:
@@ -293,8 +288,6 @@ def validate_gemini(errors: list[str]) -> None:
         srv = (manifest.get("mcpServers") or {}).get("23step") or {}
         if srv.get("httpUrl") != EXPECTED_MCP_URL:
             errors.append(f"Gemini manifest in {base} must use httpUrl='{EXPECTED_MCP_URL}'")
-        if "Authorization" not in (srv.get("headers") or {}):
-            errors.append(f"Gemini manifest in {base} must set Authorization header")
 
 
 def validate_antigravity(errors: list[str]) -> None:
@@ -315,8 +308,10 @@ def validate_antigravity(errors: list[str]) -> None:
     mcp = load_json(pdir / "mcp_config.json", errors)
     if isinstance(mcp, dict):
         srv = (mcp.get("mcpServers") or {}).get("23step") or {}
-        if (srv.get("env") or {}).get("STEP23_MCP_URL") != EXPECTED_MCP_URL:
-            errors.append("Antigravity mcp_config.json must set STEP23_MCP_URL to production url")
+        if srv.get("url") != EXPECTED_MCP_URL:
+            errors.append("Antigravity mcp_config.json must declare native Streamable HTTP url")
+        if "command" in srv:
+            errors.append("Antigravity mcp_config.json must use native Streamable HTTP + OAuth 2.1 rather than a stdio shim")
     rules_path = pdir / "rules" / "AGENTS.md"
     if not rules_path.is_file():
         errors.append("Antigravity rules/AGENTS.md is missing")

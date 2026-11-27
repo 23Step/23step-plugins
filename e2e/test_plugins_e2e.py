@@ -282,8 +282,7 @@ def test_claude(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     mcp_cfg = json.loads((ROOT / "plugins" / "claude" / ".mcp.json").read_text(encoding="utf-8"))
     srv = mcp_cfg["mcpServers"]["23step"]
     assert srv["type"] == "http" and srv["url"] == "https://mcp.23step.com/mcp"
-    auth = expand_header_value(srv["headers"]["Authorization"], {"STEP23_MCP_KEY": mock_token})
-    verify_streamable_http_roundtrip(mock_server.mcp_url, auth)
+    verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [claude]")
 
 
@@ -309,8 +308,6 @@ def test_codex(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     mcp_cfg = json.loads((cached / ".mcp.json").read_text(encoding="utf-8"))
     srv = mcp_cfg["mcpServers"]["23step"]
     assert srv["type"] == "http" and srv["url"] == "https://mcp.23step.com/mcp"
-    env_var = srv["bearer_token_env_var"]
-    assert env_var == "STEP23_MCP_KEY"
     verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [codex]")
 
@@ -336,8 +333,7 @@ def test_gemini(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     ext_cfg = json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))
     srv = ext_cfg["mcpServers"]["23step"]
     assert srv["httpUrl"] == "https://mcp.23step.com/mcp"
-    auth = expand_header_value(srv["headers"]["Authorization"], {"STEP23_MCP_KEY": mock_token})
-    verify_streamable_http_roundtrip(mock_server.mcp_url, auth)
+    verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [gemini]")
 
 
@@ -364,28 +360,9 @@ def test_antigravity(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     assert not (installed_dir / "hooks.json").exists()
     mcp_cfg = json.loads((installed_dir / "mcp_config.json").read_text(encoding="utf-8"))
     srv = mcp_cfg["mcpServers"]["23step"]
-    assert srv["env"]["STEP23_MCP_URL"] == "https://mcp.23step.com/mcp"
-
-    cmd = [srv["command"], *srv.get("args", [])]
-
-    # 1. Test installed bridge via STEP23_MCP_KEY env var.
-    verify_stdio_bridge_roundtrip(
-        cmd,
-        installed_dir,
-        {"STEP23_MCP_URL": mock_server.mcp_url, "STEP23_MCP_KEY": mock_token},
-    )
-
-    # 2. Test installed bridge via ~/.config/23step/token file (no env var).
-    token_file = Path.home() / ".config" / "23step" / "token"
-    token_file.parent.mkdir(parents=True, exist_ok=True)
-    token_file.write_text(mock_token + "\n", encoding="utf-8")
-    os.chmod(token_file, 0o600)
-    try:
-        clean_env = {"STEP23_MCP_URL": mock_server.mcp_url, "STEP23_MCP_KEY": ""}
-        verify_stdio_bridge_roundtrip(cmd, installed_dir, clean_env)
-    finally:
-        token_file.unlink(missing_ok=True)
-
+    assert srv["url"] == "https://mcp.23step.com/mcp"
+    assert "command" not in srv
+    verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
     print("    PASS [antigravity]")
 
 
@@ -408,8 +385,7 @@ def test_cursor(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     mcp_cfg = json.loads((pdir / "mcp.json").read_text(encoding="utf-8"))
     srv = mcp_cfg["mcpServers"]["23step"]
     assert srv["url"] == "https://mcp.23step.com/mcp"
-    auth = expand_header_value(srv["headers"]["Authorization"], {"STEP23_MCP_KEY": mock_token})
-    verify_streamable_http_roundtrip(mock_server.mcp_url, auth)
+    verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
 
     # Copy plugin mcp.json into a clean temp workspace .cursor/mcp.json to verify project MCP parsing.
     with tempfile.TemporaryDirectory() as td:

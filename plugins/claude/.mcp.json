@@ -2,10 +2,7 @@
   "mcpServers": {
     "23step": {
       "type": "http",
-      "url": "https://mcp.23step.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${STEP23_MCP_KEY}"
-      }
+      "url": "https://mcp.23step.com/mcp"
     }
   }
 }
