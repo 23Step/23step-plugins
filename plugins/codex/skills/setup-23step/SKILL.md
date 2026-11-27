@@ -35,4 +35,4 @@ For non-interactive CI containers or older clients without browser OAuth support
 
 ## 4. Recording new sessions
 
-This plugin only connects to 23step data via MCP—it intentionally ships **no hooks**. If the user has not yet configured 23step recording for their machine or repository, point them to `https://23step.com/getting-started`.
+This `23step` MCP plugin intentionally ships **no hooks** so it stays lightweight and read/review-focused. To record coding-agent telemetry automatically, install the companion **`23step-recorder`** plugin from `23Step/23step-plugins` and sign in with `23step login` (or `python3 <recorder-plugin>/scripts/step23_login.py`), or follow `https://23step.com/getting-started`.

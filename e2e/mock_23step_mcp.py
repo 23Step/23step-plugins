@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Local Streamable HTTP 23step MCP test server for hermetic plugin E2E tests.
+"""Local Streamable HTTP 23step test server for hermetic plugin + recorder E2E tests.
 
-Implements the exact JSON-RPC 2.0 Streamable HTTP contract exposed by
-https://mcp.23step.com/mcp (Bearer auth, initialize, notifications/initialized,
-tools/list, and tools/call across run + Session Marketplace plugin tools).
+Implements:
+  - Streamable HTTP MCP JSON-RPC 2.0 (`/mcp`, RFC 9728 metadata)
+  - OTLP traces ingestion (`/v1/traces`, `/runs/<id>/finalize`, `/runs/<id>/feedback`)
+  - OAuth 2.1 loopback PKCE CLI login (`/oauth/authorize`, `/oauth/cli-key`)
 """
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
 import http.server
 import json
 import threading
+import urllib.parse
 
 TOOLS = [
     {"name": "get_run_summary", "description": "Compact <400-token run manifest."},
@@ -24,10 +31,22 @@ TOOLS = [
 ]
 
 
+def _extract_attr(attrs: list[dict], key: str) -> str:
+    for item in attrs or []:
+        if item.get("key") == key:
+            val = item.get("value") or {}
+            return str(val.get("stringValue") or val.get("intValue") or "")
+    return ""
+
+
 class Mock23StepMCPServer:
     def __init__(self, expected_token: str):
         self.expected_token = expected_token
         self.requests: list[dict] = []
+        self.trace_batches: list[dict] = []
+        self.recorded_runs: dict[str, dict] = {}
+        self.finalized_runs: set[str] = set()
+        self._oauth_codes: dict[str, dict] = {}
         self._lock = threading.Lock()
         parent = self
 
@@ -44,27 +63,169 @@ class Mock23StepMCPServer:
                 if obj is not None:
                     self.wfile.write(json.dumps(obj).encode("utf-8"))
 
+            def _read_body(self) -> bytes:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length) if length > 0 else b""
+                if (self.headers.get("Content-Encoding") or "").lower() == "gzip":
+                    raw = gzip.decompress(raw)
+                return raw
+
             def do_GET(self):
-                if self.path == "/health":
+                parsed = urllib.parse.urlparse(self.path)
+                if parsed.path == "/health":
                     self._write_json(200, {"ok": True, "env": "e2e-mock"})
                     return
-                if self.path.startswith("/.well-known/oauth-protected-resource"):
+                if parsed.path.startswith("/.well-known/oauth-protected-resource"):
                     self._write_json(
                         200,
                         {
                             "resource": parent.base_url,
                             "authorization_servers": [parent.base_url],
                             "bearer_methods_supported": ["header"],
-                            "scopes_supported": ["runs:read", "plugins:read"],
+                            "scopes_supported": ["runs:read", "runs:write", "plugins:read"],
                         },
                     )
+                    return
+                if parsed.path == "/oauth/authorize":
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    client_id = (qs.get("client_id") or [""])[0]
+                    redirect_uri = (qs.get("redirect_uri") or [""])[0]
+                    state = (qs.get("state") or [""])[0]
+                    challenge = (qs.get("code_challenge") or [""])[0]
+                    method = (qs.get("code_challenge_method") or [""])[0]
+                    scope = (qs.get("scope") or ["runs:write"])[0]
+                    resource = (qs.get("resource") or [parent.base_url])[0]
+                    if not client_id or not redirect_uri or method.upper() != "S256" or not challenge:
+                        self._write_json(400, {"error": "invalid_request"})
+                        return
+                    code = f"stoc_mock_{len(parent._oauth_codes) + 1}"
+                    with parent._lock:
+                        parent._oauth_codes[code] = {
+                            "client_id": client_id,
+                            "redirect_uri": redirect_uri,
+                            "challenge": challenge,
+                            "scope": scope,
+                            "resource": resource,
+                            "used": False,
+                        }
+                    sep = "&" if "?" in redirect_uri else "?"
+                    dest = f"{redirect_uri}{sep}" + urllib.parse.urlencode(
+                        {"code": code, "state": state, "iss": parent.base_url}
+                    )
+                    self.send_response(302)
+                    self.send_header("Location", dest)
+                    self.end_headers()
+                    return
+                if parsed.path.startswith("/runs/") and parsed.path.endswith("/feedback"):
+                    self._write_json(200, {"items": [], "latest_seq": 0})
                     return
                 self._write_json(404, {"error": "not found"})
 
             def do_POST(self):
-                if self.path != "/mcp":
+                parsed = urllib.parse.urlparse(self.path)
+                if parsed.path == "/oauth/cli-key":
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                    code = str(body.get("code") or "")
+                    verifier = str(body.get("code_verifier") or "")
+                    redirect_uri = str(body.get("redirect_uri") or "")
+                    client_id = str(body.get("client_id") or "")
+                    key_name = str(body.get("key_name") or client_id or "23step-recorder")
+                    with parent._lock:
+                        rec = parent._oauth_codes.get(code)
+                        if not rec or rec["used"]:
+                            self._write_json(400, {"error": "invalid_grant", "error_description": "code invalid or used"})
+                            return
+                        digest = hashlib.sha256(verifier.encode("ascii")).digest()
+                        computed = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+                        if (
+                            rec["redirect_uri"] != redirect_uri
+                            or (client_id and rec["client_id"] != client_id)
+                            or computed != rec["challenge"]
+                        ):
+                            self._write_json(400, {"error": "invalid_grant", "error_description": "PKCE or redirect mismatch"})
+                            return
+                        rec["used"] = True
+                    self._write_json(
+                        200,
+                        {
+                            "api_key": parent.expected_token,
+                            "key_id": "key_mock_cli",
+                            "key_name": key_name,
+                            "org_id": "org_mock_e2e",
+                            "org_name": "Mock E2E Org",
+                            "email": "e2e-plugin-bot@23step.com",
+                            "scopes": rec["scope"].split(),
+                        },
+                    )
+                    return
+
+                if parsed.path == "/v1/traces":
+                    auth = self.headers.get("Authorization", "")
+                    if auth != f"Bearer {parent.expected_token}":
+                        self._write_json(401, {"error": "unauthorized"})
+                        return
+                    raw_bytes = self._read_body()
+                    body = json.loads(raw_bytes.decode("utf-8") or "{}")
+                    res_spans = body.get("resourceSpans") or []
+                    session_id = ""
+                    harness = ""
+                    span_count = 0
+                    for rs in res_spans:
+                        r_attrs = (rs.get("resource") or {}).get("attributes") or []
+                        session_id = session_id or _extract_attr(r_attrs, "step23.session_id")
+                        harness = harness or _extract_attr(r_attrs, "step23.harness")
+                        for ss in rs.get("scopeSpans") or []:
+                            spans = ss.get("spans") or []
+                            span_count += len(spans)
+                            for sp in spans:
+                                s_attrs = sp.get("attributes") or []
+                                session_id = session_id or _extract_attr(s_attrs, "step23.session_id")
+                                harness = harness or _extract_attr(s_attrs, "step23.harness")
+                    headers = {}
+                    if span_count > 0:
+                        run_id = "run_" + hashlib.sha256((session_id or f"anon-{len(parent.trace_batches)}").encode("utf-8")).hexdigest()[:12]
+                        with parent._lock:
+                            parent.trace_batches.append(
+                                {
+                                    "session_id": session_id,
+                                    "harness": harness,
+                                    "run_id": run_id,
+                                    "span_count": span_count,
+                                }
+                            )
+                            rec = parent.recorded_runs.setdefault(
+                                run_id,
+                                {
+                                    "run_id": run_id,
+                                    "session_id": session_id,
+                                    "status": "running",
+                                    "harness": harness or "unknown",
+                                    "steps": 0,
+                                },
+                            )
+                            rec["steps"] += span_count
+                        headers["X-Step23-Run-Id"] = run_id
+                        headers["X-Step23-Step-Url"] = f"{parent.base_url}/s/{run_id}"
+                    self._write_json(200, {"partialSuccess": {}}, extra_headers=headers)
+                    return
+
+                if parsed.path.startswith("/runs/") and parsed.path.endswith("/finalize"):
+                    auth = self.headers.get("Authorization", "")
+                    if auth != f"Bearer {parent.expected_token}":
+                        self._write_json(401, {"error": "unauthorized"})
+                        return
+                    run_id = parsed.path.split("/")[2]
+                    with parent._lock:
+                        parent.finalized_runs.add(run_id)
+                        if run_id in parent.recorded_runs:
+                            parent.recorded_runs[run_id]["status"] = "completed"
+                    self._write_json(200, {"ok": True, "run_id": run_id})
+                    return
+
+                if parsed.path != "/mcp":
                     self._write_json(404, {"error": "not found"})
                     return
+
                 auth = self.headers.get("Authorization", "")
                 if auth != f"Bearer {parent.expected_token}":
                     self._write_json(
@@ -79,8 +240,7 @@ class Mock23StepMCPServer:
                     )
                     return
 
-                length = int(self.headers.get("Content-Length", "0"))
-                raw = self.rfile.read(length).decode("utf-8")
+                raw = self._read_body().decode("utf-8")
                 body = json.loads(raw)
                 method = body.get("method", "")
                 req_id = body.get("id")
@@ -156,19 +316,19 @@ class Mock23StepMCPServer:
 
     def _handle_tool_call(self, tool_name: str, args: dict) -> str:
         if tool_name == "get_run_summary":
-            return json.dumps(
-                {
-                    "runs": [
-                        {
-                            "run_id": "run_e2e_001",
-                            "status": "completed",
-                            "harness": "claude",
-                            "git_repo": "23Step/23step-plugins",
-                            "steps": 4,
-                        }
-                    ]
-                }
-            )
+            with self._lock:
+                runs = list(self.recorded_runs.values())
+            if not runs:
+                runs = [
+                    {
+                        "run_id": "run_e2e_001",
+                        "status": "completed",
+                        "harness": "claude",
+                        "git_repo": "23Step/23step-plugins",
+                        "steps": 4,
+                    }
+                ]
+            return json.dumps({"runs": runs})
         if tool_name == "get_plugin_summary":
             plugin = args.get("plugin") or "all"
             return json.dumps(

@@ -1,0 +1,10 @@
+---
+description: Guidance for authenticating and troubleshooting the 23step-recorder telemetry plugin in Cursor.
+alwaysApply: false
+---
+
+# 23step Recorder in Cursor
+
+- Lifecycle hooks bundled in `23step-recorder` automatically stream session telemetry to 23step once a local `runs:write` key exists in `~/.config/23step-otel-key` or `STEP23_OTEL_KEY`.
+- To sign in or check status, run `23step login` (or `python3 "${CURSOR_PLUGIN_ROOT}/scripts/step23_login.py"` / `--status`).
+- Never print, echo, or commit `~/.config/23step-otel-key`, `STEP23_OTEL_KEY`, or any `st_` API key.

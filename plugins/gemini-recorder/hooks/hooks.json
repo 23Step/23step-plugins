@@ -1,0 +1,110 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "BeforeModel": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "AfterModel": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "step23-otel",
+            "command": "python3 \"${extensionPath}/scripts/step23_otel.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

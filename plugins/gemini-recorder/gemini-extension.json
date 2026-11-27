@@ -1,0 +1,6 @@
+{
+  "name": "23step-recorder",
+  "version": "1.0.0",
+  "description": "Automatically record Gemini CLI session telemetry (prompts, model turns, tool calls, and notifications) to 23step via extension hooks and browser OAuth login.",
+  "contextFileName": "GEMINI.md"
+}

@@ -5,7 +5,7 @@
     "url": "https://23step.com"
   },
   "metadata": {
-    "description": "Official 23step plugin catalog for Cursor.",
+    "description": "Official 23step plugin catalog for Cursor: pure-MCP inspection (23step) and telemetry recording hooks (23step-recorder).",
     "version": "1.0.0"
   },
   "plugins": [
@@ -13,6 +13,12 @@
       "name": "23step",
       "source": "./plugins/cursor",
       "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP.",
+      "version": "1.0.0"
+    },
+    {
+      "name": "23step-recorder",
+      "source": "./plugins/cursor-recorder",
+      "description": "Automatically record Cursor agent telemetry (prompts, tool calls, shell commands, thoughts, and responses) to 23step via lifecycle hooks and browser OAuth login.",
       "version": "1.0.0"
     }
   ]
