@@ -48,6 +48,17 @@ class Mock23StepMCPServer:
                 if self.path == "/health":
                     self._write_json(200, {"ok": True, "env": "e2e-mock"})
                     return
+                if self.path.startswith("/.well-known/oauth-protected-resource"):
+                    self._write_json(
+                        200,
+                        {
+                            "resource": parent.base_url,
+                            "authorization_servers": [parent.base_url],
+                            "bearer_methods_supported": ["header"],
+                            "scopes_supported": ["runs:read", "plugins:read"],
+                        },
+                    )
+                    return
                 self._write_json(404, {"error": "not found"})
 
             def do_POST(self):
@@ -56,7 +67,16 @@ class Mock23StepMCPServer:
                     return
                 auth = self.headers.get("Authorization", "")
                 if auth != f"Bearer {parent.expected_token}":
-                    self._write_json(401, {"error": "unauthorized"})
+                    self._write_json(
+                        401,
+                        {"error": "unauthorized"},
+                        extra_headers={
+                            "WWW-Authenticate": (
+                                f'Bearer realm="mcp", '
+                                f'resource_metadata="{parent.base_url}/.well-known/oauth-protected-resource"'
+                            )
+                        },
+                    )
                     return
 
                 length = int(self.headers.get("Content-Length", "0"))

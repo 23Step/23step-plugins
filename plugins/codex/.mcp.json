@@ -2,8 +2,7 @@
   "mcpServers": {
     "23step": {
       "type": "http",
-      "url": "https://mcp.23step.com/mcp",
-      "bearer_token_env_var": "STEP23_MCP_KEY"
+      "url": "https://mcp.23step.com/mcp"
     }
   }
 }
