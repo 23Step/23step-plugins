@@ -26,7 +26,7 @@ This repository ships **two separate plugin bundles** so teams can adopt MCP ins
 | **Claude Code** | [`plugins/claude-recorder/`](plugins/claude-recorder/) | `/plugin install 23step-recorder@23step` |
 | **Cursor** | [`plugins/cursor-recorder/`](plugins/cursor-recorder/) | Install `23step-recorder` from the `23Step/23step-plugins` marketplace |
 | **OpenAI Codex** | [`plugins/codex-recorder/`](plugins/codex-recorder/) | `codex plugin add 23step-recorder@23step` (then trust in `/hooks`) |
-| **Gemini CLI** | [`plugins/gemini-recorder/`](plugins/gemini-recorder/) | `gemini extensions link ./plugins/gemini-recorder` |
+| **Gemini CLI** | [`plugins/gemini-recorder/`](plugins/gemini-recorder/) | `gemini extensions install https://github.com/23Step/23step-gemini-recorder` |
 | **Antigravity** | [`plugins/antigravity-recorder/`](plugins/antigravity-recorder/) | `agy plugin install ./plugins/antigravity-recorder` |
 
 ## Authentication

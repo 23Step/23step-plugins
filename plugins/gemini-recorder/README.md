@@ -5,10 +5,13 @@ Automatically record Gemini CLI session telemetry (prompts, model turns, tool ca
 ## Setup
 
 ```bash
-gemini extensions link ./plugins/gemini-recorder
+gemini extensions install https://github.com/23Step/23step-gemini-recorder
+# Or link locally from this monorepo during development:
+# gemini extensions link ./plugins/gemini-recorder
+
 23step login
 # Or run the bundled zero-dependency Python login CLI:
-python3 ./plugins/gemini-recorder/scripts/step23_login.py
+python3 ~/.gemini/extensions/23step-recorder/scripts/step23_login.py
 ```
 
 Hooks fail open until authenticated and deduplicate automatically alongside `.gemini/settings.json` hooks from `hooks.sh`.

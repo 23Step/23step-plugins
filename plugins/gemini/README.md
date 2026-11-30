@@ -24,4 +24,4 @@ This extension ships **no lifecycle hooks** and executes **no local binaries**â€
 
 ## Recording New Sessions
 
-This extension is intentionally hook-free. To automatically record Gemini CLI session telemetry to 23step, install `plugins/gemini-recorder` (`gemini extensions link ./plugins/gemini-recorder`) or follow [23step.com/getting-started](https://23step.com/getting-started).
+This extension is intentionally hook-free. To automatically record Gemini CLI session telemetry to 23step, install [`23step-recorder`](https://github.com/23Step/23step-gemini-recorder) (`gemini extensions install https://github.com/23Step/23step-gemini-recorder`) or follow [23step.com/getting-started](https://23step.com/getting-started).
