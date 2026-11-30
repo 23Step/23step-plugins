@@ -303,8 +303,9 @@ def validate_claude(errors: list[str]) -> None:
         icon = manifest.get("icon")
         if not icon or not (pdir / icon).is_file():
             errors.append(f"Claude plugin.json icon missing: {icon}")
-        if not str(manifest.get("privacyPolicyUrl") or "").startswith("https://"):
-            errors.append("Claude plugin.json must declare an https:// privacyPolicyUrl")
+        for url_field in ("privacyPolicyUrl", "termsOfServiceUrl", "documentationUrl", "supportUrl"):
+            if not str(manifest.get(url_field) or "").startswith("https://"):
+                errors.append(f"Claude plugin.json must declare an https:// {url_field}")
     mcp = load_json(pdir / ".mcp.json", errors)
     if isinstance(mcp, dict):
         srv = (mcp.get("mcpServers") or {}).get("23step") or {}
@@ -324,8 +325,9 @@ def validate_claude(errors: list[str]) -> None:
         icon = rmanifest.get("icon")
         if not icon or not (rdir / icon).is_file():
             errors.append(f"Claude recorder icon missing: {icon}")
-        if not str(rmanifest.get("privacyPolicyUrl") or "").startswith("https://"):
-            errors.append("Claude recorder plugin.json must declare an https:// privacyPolicyUrl")
+        for url_field in ("privacyPolicyUrl", "termsOfServiceUrl", "documentationUrl", "supportUrl"):
+            if not str(rmanifest.get(url_field) or "").startswith("https://"):
+                errors.append(f"Claude recorder plugin.json must declare an https:// {url_field}")
     rhooks = load_json(rdir / "hooks" / "hooks.json", errors)
     if isinstance(rhooks, dict):
         hooks = rhooks.get("hooks") or {}

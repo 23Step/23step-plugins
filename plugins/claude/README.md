@@ -1,27 +1,29 @@
 # 23step Plugin for Claude Code
 
-Connect Claude Code to your existing [23step](https://23step.com) runs, screenshots, logs, and Session Marketplace reports (**Catch**, **Aegis**, **Attest**, **Lore**, **Stride**, **SchemaWatch**, **TestForge**, and **ShipLog**) over Streamable HTTP MCP.
+Connect Claude Code to your existing [23step](https://23step.com) runs, screenshots, logs, and Session Marketplace reports (**Catch**, **Aegis**, **Attest**, **Lore**, **Stride**, **SchemaWatch**, **TestForge**, and **ShipLog**) over Streamable HTTP MCP with native **MCP OAuth 2.1**.
 
 This plugin ships **no lifecycle hooks** and executes **no local binaries**—it connects directly to `https://mcp.23step.com/mcp` to work with whatever data 23step already records.
 
 ## Setup
 
-1. Create a 23step API key at [app.23step.com/app/account](https://app.23step.com/app/account?create=1&scopes=runs%3Aread+plugins%3Aread+plugins%3Acomment+plugins%3Atasks&name=claude-code-plugin) (include `runs:read`, plus `plugins:read`, `plugins:comment`, `plugins:tasks`, or `runs:write` as needed).
-2. Export it in your shell profile before launching Claude Code:
-   ```bash
-   export STEP23_MCP_KEY="st_REPLACE_WITH_YOUR_KEY"
-   ```
-3. Install the plugin:
-   - From this marketplace:
+1. Install the plugin:
+   - From the official Claude directory (`/plugin`), or
+   - From the self-hosted marketplace:
      ```text
      /plugin marketplace add 23Step/23step-plugins
      /plugin install 23step@23step
      ```
-   - Or from the official Claude directory once published (`/plugin`).
+2. Authenticate via MCP OAuth 2.1:
+   - Run `/mcp` (or `/mcp auth 23step`) in Claude Code and approve access in your browser on `https://app.23step.com`.
+   - No manual API keys or environment variables are needed for interactive use.
 
 ## Included Skills
 
 - `inspect-run` — Progressive-disclosure run debugging (`get_run_summary` → `search_run_logs` / `inspect_step` → `get_step_image`)
 - `resolve-plugin-tasks` — Triage and resolve Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, and ShipLog findings
 - `query-lore-wiki` — Search and read 23step Lore living engineering documentation
-- `setup-23step` — Verify `STEP23_MCP_KEY`, scopes, and MCP connectivity
+- `setup-23step` — Verify MCP OAuth 2.1 authentication, granted scopes, and connectivity
+
+## Recording New Sessions
+
+This plugin is intentionally hook-free. To automatically record Claude Code session telemetry to 23step, install `23step-recorder@23step` from the self-hosted marketplace (`/plugin marketplace add 23Step/23step-plugins`) or follow [23step.com/getting-started](https://23step.com/getting-started).
