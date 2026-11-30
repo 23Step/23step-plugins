@@ -5,6 +5,7 @@
   "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Lore, Stride, SchemaWatch, TestForge, ShipLog, Aegis) via MCP.",
   "author": {
     "name": "23step",
+    "email": "konradjanica@23step.com",
     "url": "https://23step.com"
   },
   "homepage": "https://23step.com",

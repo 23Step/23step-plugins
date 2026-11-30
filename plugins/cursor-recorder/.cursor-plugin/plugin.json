@@ -5,6 +5,7 @@
   "description": "Automatically record Cursor agent telemetry (prompts, tool calls, shell commands, thoughts, and responses) to 23step via lifecycle hooks and browser OAuth login.",
   "author": {
     "name": "23step",
+    "email": "konradjanica@23step.com",
     "url": "https://23step.com"
   },
   "homepage": "https://23step.com",

@@ -17,6 +17,28 @@
       "presentation": {
         "displayName": "23step",
         "icon": "./assets/logo.png"
+      },
+      "interface": {
+        "displayName": "23step",
+        "shortDescription": "Inspect recorded AI agent runs, diffs, screenshots, and review reports via MCP.",
+        "longDescription": "Connect OpenAI Codex to your 23step workspace over Streamable HTTP MCP with OAuth 2.1 to inspect recorded agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, and ShipLog).",
+        "developerName": "23step",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://23step.com",
+        "privacyPolicyURL": "https://23step.com/privacy",
+        "termsOfServiceURL": "https://23step.com/terms",
+        "brandColor": "#0C0D10",
+        "composerIcon": "./assets/logo.png",
+        "logo": "./assets/logo.png",
+        "defaultPrompt": [
+          "Summarize my most recent 23step runs and highlight any failed steps.",
+          "List open Catch, Aegis, and SchemaWatch tasks for this repo and help fix the top issue.",
+          "Search 23step Lore wiki pages for architecture notes on this repository."
+        ]
       }
     }
   }

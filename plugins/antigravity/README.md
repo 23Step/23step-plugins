@@ -6,7 +6,7 @@ This plugin ships **no lifecycle hooks** and **no local binaries or scripts**—
 
 ## Setup
 
-1. Install the plugin from the Antigravity Agent Marketplace (or run `agy plugin install https://github.com/23Step/23step-plugins`).
+1. Install the plugin from the Antigravity Agent Marketplace (or locally with `agy plugin install ./plugins/antigravity`).
 2. Click **Sign in** on the **23step** plugin card to complete browser OAuth 2.1 authentication (no API keys or shell exports needed).
 3. To also record new coding sessions from your machine or repositories, see [23step.com/getting-started](https://23step.com/getting-started).
 

@@ -17,6 +17,26 @@
       "presentation": {
         "displayName": "23step Recorder",
         "icon": "./assets/logo.png"
+      },
+      "interface": {
+        "displayName": "23step Recorder",
+        "shortDescription": "Record OpenAI Codex session telemetry to 23step via opt-in lifecycle hooks.",
+        "longDescription": "Opt-in telemetry recorder for OpenAI Codex that streams prompts, tool calls, commands, and responses to 23step via lifecycle hooks and browser OAuth 2.1 PKCE login. Hooks fail open when unauthenticated and automatically deduplicate with repository hooks.",
+        "developerName": "23step",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Write"
+        ],
+        "websiteURL": "https://23step.com",
+        "privacyPolicyURL": "https://23step.com/privacy",
+        "termsOfServiceURL": "https://23step.com/terms",
+        "brandColor": "#0C0D10",
+        "composerIcon": "./assets/logo.png",
+        "logo": "./assets/logo.png",
+        "defaultPrompt": [
+          "Check whether my 23step recorder telemetry key is authenticated.",
+          "Sign me in to 23step recorder via the browser login CLI."
+        ]
       }
     }
   }
