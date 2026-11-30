@@ -7,7 +7,7 @@
 #
 # Runs as non-root `runner` (uid 1001) so every run starts inside a fresh container with
 # zero leaked host config or state.
-FROM node:22-bookworm
+FROM node:26-bookworm
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
