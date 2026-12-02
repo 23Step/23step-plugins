@@ -33,6 +33,26 @@ For non-interactive CI containers or older clients without browser OAuth support
    `https://app.23step.com/app/account?create=1&scopes=runs%3Aread+plugins%3Aread+plugins%3Acomment+plugins%3Atasks&name=23step-plugin`
 2. Export `STEP23_MCP_KEY` (never print or commit its value) or store it in `~/.config/23step/token` (`chmod 600`).
 
-## 4. Recording new sessions
+## 4. Recording new sessions (Cloud, Self-Hosted Docker, or 100% Local)
 
-This `23step` MCP plugin intentionally ships **no hooks** so it stays lightweight and read/review-focused. To record coding-agent telemetry automatically, install the companion **`23step-recorder`** plugin from `23Step/23step-plugins` and sign in with `23step login` (or `python3 <recorder-plugin>/scripts/step23_login.py`), or follow `https://23step.com/getting-started`.
+This `23step` marketplace extension intentionally ships **no hooks** and **no local binaries** so it stays lightweight, read/review-focused, and easy to audit.
+
+To record coding-agent sessions, headless browser clicks, and live Overlay telemetry automatically, install the official Apache-2.0 [`23step` CLI](https://github.com/23Step/23step):
+
+```bash
+# macOS / Linux (Homebrew) or cross-platform PyPI
+brew install 23step/tap/23step   # or: pip install 23step
+
+# Option A — 23step Cloud (https://23step.com/getting-started)
+23step login
+23step hooks install --global claude cursor codex gemini antigravity
+
+# Option B — 100% Local on 127.0.0.1 (https://open.23step.com)
+23step serve --open
+23step hooks install --global --local-server claude cursor codex gemini antigravity
+23step mcp install --global --local all
+
+# Option C — Self-Hosted Docker Team Server (https://github.com/23Step/23step-server)
+23step login --api https://23step.your-domain.example
+23step hooks install --global claude cursor codex gemini antigravity
+```

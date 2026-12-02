@@ -20,4 +20,4 @@ This plugin ships **no lifecycle hooks** and executes **no local binaries**—it
 
 ## Recording New Sessions
 
-This plugin is intentionally hook-free. To automatically record OpenAI Codex session telemetry to 23step, install `23step-recorder@23step` (and trust its hooks in `/hooks`) or follow [23step.com/getting-started](https://23step.com/getting-started).
+This plugin is intentionally hook-free. To automatically record OpenAI Codex session telemetry (for 23step Cloud, Self-Hosted Docker, or 100% local `23step serve`), install the official [`23step` CLI](https://github.com/23Step/23step) (`brew install 23step/tap/23step` or `pip install 23step`) and run `23step hooks install --global codex`, or follow [open.23step.com](https://open.23step.com) / [23step.com/getting-started](https://23step.com/getting-started).

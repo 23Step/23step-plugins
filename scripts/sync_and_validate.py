@@ -1,32 +1,30 @@
 #!/usr/bin/env python3
-"""Sync shared assets/skills/scripts into all harness plugins and validate bundles.
+"""Sync shared assets and skills into all 5 harness MCP plugins and validate bundles.
 
-Maintains two separate official plugin lines across all 5 harnesses:
-  1. `23step`          — Pure Streamable HTTP MCP + OAuth 2.1 inspection plugins (strictly 0 hooks)
-  2. `23step-recorder` — Opt-in telemetry recording hook plugins + browser OAuth login CLI
+Maintains the official pure-MCP `23step` extension across all 5 harnesses
+(strictly 0 lifecycle hooks, 0 bundled local binaries):
+  - Claude Code  (`plugins/claude`)
+  - Cursor       (`plugins/cursor`)
+  - OpenAI Codex (`plugins/codex`)
+  - Gemini CLI   (`plugins/gemini` + repo root `gemini-extension.json`)
+  - Antigravity  (`plugins/antigravity`)
 
 Usage:
-  python3 scripts/sync_and_validate.py --sync [--from-core ../23Step.com]
+  python3 scripts/sync_and_validate.py --sync
   python3 scripts/sync_and_validate.py --check
 """
 import argparse
 import json
-import os
 import py_compile
 import re
 import shutil
-import stat
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SHARED_SKILLS = ROOT / "shared" / "skills"
-SHARED_RECORDER_SKILLS = ROOT / "shared" / "recorder-skills"
 SHARED_ASSETS = ROOT / "shared" / "assets"
 SHARED_BRIDGE = ROOT / "shared" / "scripts" / "mcp_bridge.py"
-SHARED_OTEL = ROOT / "shared" / "scripts" / "step23_otel.py"
-SHARED_CURSOR_OTEL = ROOT / "shared" / "scripts" / "cursor_step23_otel.py"
-SHARED_LOGIN = ROOT / "shared" / "scripts" / "step23_login.py"
 
 SKILL_TARGETS = [
     ROOT / "skills",  # Root Gemini CLI extension auto-discovery
@@ -37,31 +35,11 @@ SKILL_TARGETS = [
     ROOT / "plugins" / "antigravity" / "skills",
 ]
 
-RECORDER_SKILL_TARGETS = [
-    ROOT / "plugins" / "claude-recorder" / "skills",
-    ROOT / "plugins" / "cursor-recorder" / "skills",
-    ROOT / "plugins" / "codex-recorder" / "skills",
-    ROOT / "plugins" / "gemini-recorder" / "skills",
-    ROOT / "plugins" / "antigravity-recorder" / "skills",
-]
-
 ASSET_TARGETS = [
     (ROOT / "plugins" / "claude" / "assets", [("logo.png", "icon.png")]),
     (ROOT / "plugins" / "cursor" / "assets", [("logo.svg", "logo.svg")]),
     (ROOT / "plugins" / "codex" / "assets", [("logo.svg", "logo.svg"), ("logo.png", "logo.png")]),
     (ROOT / "plugins" / "antigravity" / "assets", [("logo.svg", "logo.svg")]),
-    (ROOT / "plugins" / "claude-recorder" / "assets", [("logo.png", "icon.png")]),
-    (ROOT / "plugins" / "cursor-recorder" / "assets", [("logo.svg", "logo.svg")]),
-    (ROOT / "plugins" / "codex-recorder" / "assets", [("logo.svg", "logo.svg"), ("logo.png", "logo.png")]),
-    (ROOT / "plugins" / "antigravity-recorder" / "assets", [("logo.svg", "logo.svg")]),
-]
-
-RECORDER_SCRIPT_TARGETS = [
-    (ROOT / "plugins" / "claude-recorder" / "scripts", [SHARED_OTEL, SHARED_LOGIN]),
-    (ROOT / "plugins" / "cursor-recorder" / "scripts", [SHARED_OTEL, SHARED_CURSOR_OTEL, SHARED_LOGIN]),
-    (ROOT / "plugins" / "codex-recorder" / "scripts", [SHARED_OTEL, SHARED_LOGIN]),
-    (ROOT / "plugins" / "gemini-recorder" / "scripts", [SHARED_OTEL, SHARED_LOGIN]),
-    (ROOT / "plugins" / "antigravity-recorder" / "scripts", [SHARED_OTEL, SHARED_LOGIN]),
 ]
 
 PURE_MCP_PLUGIN_DIRS = [
@@ -73,11 +51,7 @@ PURE_MCP_PLUGIN_DIRS = [
 ]
 
 DEV_URL_ALLOWED_FILENAMES = {
-    "step23_otel.py",
-    "cursor_step23_otel.py",
-    "step23_login.py",
     "sync_and_validate.py",
-    "test_recorder_and_login.py",
 }
 
 ANTIGRAVITY_ALLOWED_FIELDS = {
@@ -98,20 +72,6 @@ SECRET_PATTERN = re.compile(r"\bst_(?!REPLACE_WITH_YOUR_|test_|mock_)[A-Za-z0-9_
 KEBAB_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
-def sync_from_core(core_root: Path) -> None:
-    agent_src = core_root / ".agents" / "hooks" / "step23_otel.py"
-    cursor_src = core_root / ".cursor" / "hooks" / "step23_otel.py"
-    if not agent_src.is_file() or not cursor_src.is_file():
-        raise SystemExit(
-            f"ERROR: --from-core {core_root} must contain .agents/hooks/step23_otel.py and .cursor/hooks/step23_otel.py"
-        )
-    SHARED_OTEL.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(agent_src, SHARED_OTEL)
-    shutil.copy2(cursor_src, SHARED_CURSOR_OTEL)
-    os.chmod(SHARED_OTEL, 0o755)
-    os.chmod(SHARED_CURSOR_OTEL, 0o755)
-
-
 def sync_dir_tree(src: Path, targets: list[Path]) -> None:
     for target in targets:
         if target.exists():
@@ -121,7 +81,6 @@ def sync_dir_tree(src: Path, targets: list[Path]) -> None:
 
 def sync_all() -> None:
     sync_dir_tree(SHARED_SKILLS, SKILL_TARGETS)
-    sync_dir_tree(SHARED_RECORDER_SKILLS, RECORDER_SKILL_TARGETS)
 
     for target_dir, mappings in ASSET_TARGETS:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -134,20 +93,6 @@ def sync_all() -> None:
                     existing.unlink()
         for src_name, dst_name in mappings:
             shutil.copy2(SHARED_ASSETS / src_name, target_dir / dst_name)
-
-    for target_dir, scripts in RECORDER_SCRIPT_TARGETS:
-        target_dir.mkdir(parents=True, exist_ok=True)
-        expected_names = {s.name for s in scripts}
-        for existing in list(target_dir.iterdir()):
-            if existing.name not in expected_names:
-                if existing.is_dir():
-                    shutil.rmtree(existing)
-                else:
-                    existing.unlink()
-        for src in scripts:
-            dst = target_dir / src.name
-            shutil.copy2(src, dst)
-            os.chmod(dst, 0o755)
 
 
 def load_json(path: Path, errors: list[str]):
@@ -175,11 +120,16 @@ def parse_frontmatter(md_text: str) -> dict[str, str] | None:
     return None
 
 
-def check_no_hooks_in_mcp_plugins(errors: list[str]) -> None:
-    """Pure-MCP `23step` bundles and root Gemini extension must strictly stay hook-free."""
+def check_no_hooks_anywhere(errors: list[str]) -> None:
+    """Pure-MCP `23step` bundles and root extension must strictly stay hook-free."""
     for root_hook in (ROOT / "hooks", ROOT / "hooks.json"):
         if root_hook.exists():
             errors.append(f"Root MCP extension must not ship hooks, found: {root_hook.relative_to(ROOT)}")
+    plugins_dir = ROOT / "plugins"
+    if plugins_dir.is_dir():
+        for child in plugins_dir.iterdir():
+            if child.name.endswith("-recorder"):
+                errors.append(f"Deprecated recorder bundle must not exist: {child.relative_to(ROOT)}")
     for pdir in PURE_MCP_PLUGIN_DIRS:
         for p in pdir.rglob("*"):
             if p.name in ("hooks", "hooks.json"):
@@ -230,7 +180,6 @@ def _check_skill_sync(src_root: Path, targets: list[Path], label: str, errors: l
 
 def check_shared_sync(errors: list[str]) -> None:
     _check_skill_sync(SHARED_SKILLS, SKILL_TARGETS, "MCP skills", errors)
-    _check_skill_sync(SHARED_RECORDER_SKILLS, RECORDER_SKILL_TARGETS, "recorder skills", errors)
 
     for target_dir, mappings in ASSET_TARGETS:
         for src_name, dst_name in mappings:
@@ -239,22 +188,6 @@ def check_shared_sync(errors: list[str]) -> None:
                 errors.append(f"Missing synced asset: {dst.relative_to(ROOT)}")
             elif dst.read_bytes() != (SHARED_ASSETS / src_name).read_bytes():
                 errors.append(f"Asset drift in {dst.relative_to(ROOT)} (run with --sync)")
-
-    for src in (SHARED_OTEL, SHARED_CURSOR_OTEL, SHARED_LOGIN):
-        if not src.is_file():
-            errors.append(f"Missing canonical shared script: {src.relative_to(ROOT)}")
-
-    for target_dir, scripts in RECORDER_SCRIPT_TARGETS:
-        for src in scripts:
-            dst = target_dir / src.name
-            if not dst.is_file():
-                errors.append(f"Missing synced recorder script: {dst.relative_to(ROOT)}")
-                continue
-            if src.is_file() and dst.read_bytes() != src.read_bytes():
-                errors.append(f"Recorder script drift in {dst.relative_to(ROOT)} (run with --sync)")
-            mode = os.stat(dst).st_mode
-            if not (mode & stat.S_IXUSR):
-                errors.append(f"Recorder script is not executable: {dst.relative_to(ROOT)}")
 
 
 def validate_marketplace(path: Path, expected_entries: list[tuple[str, str]], errors: list[str]) -> None:
@@ -266,8 +199,8 @@ def validate_marketplace(path: Path, expected_entries: list[tuple[str, str]], er
     if not isinstance(data.get("owner"), dict) or not data["owner"].get("name"):
         errors.append(f"Missing owner.name in {path.relative_to(ROOT)}")
     plugins = data.get("plugins")
-    if not isinstance(plugins, list) or len(plugins) < len(expected_entries):
-        errors.append(f"Missing expected plugins in {path.relative_to(ROOT)}")
+    if not isinstance(plugins, list) or len(plugins) != len(expected_entries):
+        errors.append(f"Expected {len(expected_entries)} plugin(s) in {path.relative_to(ROOT)}")
         return
     by_name = {entry.get("name"): entry for entry in plugins if isinstance(entry, dict)}
     for name, expected_source in expected_entries:
@@ -285,10 +218,9 @@ def validate_marketplace(path: Path, expected_entries: list[tuple[str, str]], er
 def validate_claude(errors: list[str]) -> None:
     validate_marketplace(
         ROOT / ".claude-plugin" / "marketplace.json",
-        [("23step", "./plugins/claude"), ("23step-recorder", "./plugins/claude-recorder")],
+        [("23step", "./plugins/claude")],
         errors,
     )
-    # Pure-MCP 23step
     pdir = ROOT / "plugins" / "claude"
     cdir = pdir / ".claude-plugin"
     extra = [p.name for p in cdir.iterdir() if p.name != "plugin.json"]
@@ -312,37 +244,11 @@ def validate_claude(errors: list[str]) -> None:
         if srv.get("type") != "http" or srv.get("url") != EXPECTED_MCP_URL:
             errors.append("Claude .mcp.json must declare type='http' and production url")
 
-    # Telemetry recorder 23step-recorder
-    rdir = ROOT / "plugins" / "claude-recorder"
-    rcdir = rdir / ".claude-plugin"
-    rextra = [p.name for p in rcdir.iterdir() if p.name != "plugin.json"]
-    if rextra:
-        errors.append(f"Claude recorder .claude-plugin/ must only contain plugin.json, found: {rextra}")
-    rmanifest = load_json(rcdir / "plugin.json", errors)
-    if isinstance(rmanifest, dict):
-        if rmanifest.get("name") != "23step-recorder":
-            errors.append("Invalid Claude recorder plugin.json name")
-        icon = rmanifest.get("icon")
-        if not icon or not (rdir / icon).is_file():
-            errors.append(f"Claude recorder icon missing: {icon}")
-        for url_field in ("privacyPolicyUrl", "termsOfServiceUrl", "documentationUrl", "supportUrl"):
-            if not str(rmanifest.get(url_field) or "").startswith("https://"):
-                errors.append(f"Claude recorder plugin.json must declare an https:// {url_field}")
-    rhooks = load_json(rdir / "hooks" / "hooks.json", errors)
-    if isinstance(rhooks, dict):
-        hooks = rhooks.get("hooks") or {}
-        for ev in ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"):
-            if ev not in hooks:
-                errors.append(f"Claude recorder hooks.json missing event '{ev}'")
-        raw = json.dumps(rhooks)
-        if "${CLAUDE_PLUGIN_ROOT}/scripts/step23_otel.py" not in raw:
-            errors.append("Claude recorder hooks.json must reference ${CLAUDE_PLUGIN_ROOT}/scripts/step23_otel.py")
-
 
 def validate_cursor(errors: list[str]) -> None:
     validate_marketplace(
         ROOT / ".cursor-plugin" / "marketplace.json",
-        [("23step", "./plugins/cursor"), ("23step-recorder", "./plugins/cursor-recorder")],
+        [("23step", "./plugins/cursor")],
         errors,
     )
     pdir = ROOT / "plugins" / "cursor"
@@ -369,34 +275,9 @@ def validate_cursor(errors: list[str]) -> None:
     if not rule_path.is_file() or not parse_frontmatter(rule_path.read_text(encoding="utf-8")):
         errors.append("Cursor rules/23step.mdc must exist with valid frontmatter")
 
-    rdir = ROOT / "plugins" / "cursor-recorder"
-    rmanifest = load_json(rdir / ".cursor-plugin" / "plugin.json", errors)
-    if isinstance(rmanifest, dict):
-        if rmanifest.get("name") != "23step-recorder":
-            errors.append("Invalid Cursor recorder plugin.json name")
-        for key in ("logo", "hooks", "skills", "rules"):
-            rel = rmanifest.get(key)
-            if not rel or not (rdir / rel).exists():
-                errors.append(f"Cursor recorder manifest path '{key}' missing: {rel}")
-            elif str(rel).startswith("./"):
-                errors.append(f"Cursor recorder manifest path '{key}' must not start with './': {rel}")
-    rhooks = load_json(rdir / "hooks" / "hooks.json", errors)
-    if isinstance(rhooks, dict):
-        if rhooks.get("version") != 1:
-            errors.append("Cursor recorder hooks.json must set version=1")
-        hooks = rhooks.get("hooks") or {}
-        for ev in ("sessionStart", "beforeSubmitPrompt", "preToolUse", "postToolUse", "stop"):
-            if ev not in hooks:
-                errors.append(f"Cursor recorder hooks.json missing event '{ev}'")
-        if "${CURSOR_PLUGIN_ROOT}/scripts/cursor_step23_otel.py" not in json.dumps(rhooks):
-            errors.append("Cursor recorder hooks.json must reference ${CURSOR_PLUGIN_ROOT}/scripts/cursor_step23_otel.py")
-    rrule = rdir / "rules" / "23step-recorder.mdc"
-    if not rrule.is_file() or not parse_frontmatter(rrule.read_text(encoding="utf-8")):
-        errors.append("Cursor recorder rules/23step-recorder.mdc must exist with valid frontmatter")
-
 
 def validate_codex(errors: list[str]) -> None:
-    expected = [("23step", "./plugins/codex"), ("23step-recorder", "./plugins/codex-recorder")]
+    expected = [("23step", "./plugins/codex")]
     validate_marketplace(ROOT / ".agents" / "plugins" / "marketplace.json", expected, errors)
     validate_marketplace(ROOT / ".codex-plugin" / "marketplace.json", expected, errors)
 
@@ -423,30 +304,6 @@ def validate_codex(errors: list[str]) -> None:
         if srv.get("type") != "http" or srv.get("url") != EXPECTED_MCP_URL:
             errors.append("Codex .mcp.json must declare type='http' and production url")
 
-    rdir = ROOT / "plugins" / "codex-recorder"
-    for manifest_rel in ("plugin.json", ".codex-plugin/plugin.json"):
-        manifest = load_json(rdir / manifest_rel, errors)
-        if isinstance(manifest, dict):
-            if manifest.get("name") != "23step-recorder":
-                errors.append(f"Invalid Codex recorder {manifest_rel} name")
-            for key in ("skills", "hooks"):
-                rel = manifest.get(key)
-                if not rel or not (rdir / rel).exists():
-                    errors.append(f"Codex recorder {manifest_rel} path '{key}' missing: {rel}")
-    r_root = load_json(rdir / "plugin.json", errors)
-    if isinstance(r_root, dict):
-        icon = (((r_root.get("extensions") or {}).get("com.openai") or {}).get("presentation") or {}).get("icon")
-        if not icon or not (rdir / icon).is_file():
-            errors.append(f"Codex recorder presentation icon missing: {icon}")
-    rhooks = load_json(rdir / "hooks" / "hooks.json", errors)
-    if isinstance(rhooks, dict):
-        hooks = rhooks.get("hooks") or {}
-        for ev in ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"):
-            if ev not in hooks:
-                errors.append(f"Codex recorder hooks.json missing event '{ev}'")
-        if "${CODEX_PLUGIN_ROOT}/scripts/step23_otel.py" not in json.dumps(rhooks):
-            errors.append("Codex recorder hooks.json must reference ${CODEX_PLUGIN_ROOT}/scripts/step23_otel.py")
-
 
 def validate_gemini(errors: list[str]) -> None:
     for base in (ROOT, ROOT / "plugins" / "gemini"):
@@ -462,26 +319,8 @@ def validate_gemini(errors: list[str]) -> None:
         if srv.get("httpUrl") != EXPECTED_MCP_URL:
             errors.append(f"Gemini manifest in {base} must use httpUrl='{EXPECTED_MCP_URL}'")
 
-    rdir = ROOT / "plugins" / "gemini-recorder"
-    rmanifest = load_json(rdir / "gemini-extension.json", errors)
-    if isinstance(rmanifest, dict):
-        if rmanifest.get("name") != "23step-recorder":
-            errors.append("Invalid Gemini recorder gemini-extension.json name")
-        ctx_file = rmanifest.get("contextFileName")
-        if not ctx_file or not (rdir / ctx_file).is_file():
-            errors.append(f"Gemini recorder contextFileName missing: {ctx_file}")
-    rhooks = load_json(rdir / "hooks" / "hooks.json", errors)
-    if isinstance(rhooks, dict):
-        hooks = rhooks.get("hooks") or {}
-        for ev in ("SessionStart", "SessionEnd", "BeforeAgent", "AfterAgent", "BeforeTool", "AfterTool"):
-            if ev not in hooks:
-                errors.append(f"Gemini recorder hooks.json missing event '{ev}'")
-        if "${extensionPath}/scripts/step23_otel.py" not in json.dumps(rhooks):
-            errors.append("Gemini recorder hooks.json must reference ${extensionPath}/scripts/step23_otel.py")
-
 
 def validate_antigravity(errors: list[str]) -> None:
-    # Pure-MCP 23step
     pdir = ROOT / "plugins" / "antigravity"
     manifest = load_json(pdir / "plugin.json", errors)
     if isinstance(manifest, dict):
@@ -509,44 +348,9 @@ def validate_antigravity(errors: list[str]) -> None:
     elif rules_path.read_text(encoding="utf-8").lstrip().startswith("---"):
         errors.append("Antigravity rules/AGENTS.md must be plain markdown without YAML frontmatter")
 
-    # Recorder 23step-recorder
-    rdir = ROOT / "plugins" / "antigravity-recorder"
-    rmanifest = load_json(rdir / "plugin.json", errors)
-    if isinstance(rmanifest, dict):
-        unknown = sorted(set(rmanifest.keys()) - ANTIGRAVITY_ALLOWED_FIELDS)
-        if unknown:
-            errors.append(f"Antigravity recorder plugin.json contains unsupported top-level fields: {unknown}")
-        if rmanifest.get("name") != "23step-recorder" or not KEBAB_PATTERN.match(rmanifest["name"]):
-            errors.append("Invalid Antigravity recorder plugin.json name")
-        logo = rmanifest.get("logo")
-        if not logo or not (rdir / logo).is_file():
-            errors.append(f"Antigravity recorder logo missing: {logo}")
-        prompts = rmanifest.get("suggestedPrompts")
-        if not isinstance(prompts, list) or not (1 <= len(prompts) <= 3):
-            errors.append("Antigravity recorder suggestedPrompts should contain 1 to 3 entries")
-    rhooks = load_json(rdir / "hooks.json", errors)
-    if isinstance(rhooks, dict):
-        block = rhooks.get("step23-otel") or {}
-        for ev in ("SessionStart", "PreInvocation", "PostInvocation", "PreToolUse", "PostToolUse", "Stop"):
-            if ev not in block:
-                errors.append(f"Antigravity recorder hooks.json missing event '{ev}'")
-        if "./scripts/step23_otel.py" not in json.dumps(rhooks):
-            errors.append("Antigravity recorder hooks.json must invoke ./scripts/step23_otel.py")
-    rrules = rdir / "rules" / "AGENTS.md"
-    if not rrules.is_file():
-        errors.append("Antigravity recorder rules/AGENTS.md is missing")
-    elif rrules.read_text(encoding="utf-8").lstrip().startswith("---"):
-        errors.append("Antigravity recorder rules/AGENTS.md must be plain markdown without YAML frontmatter")
-
 
 def validate_python_syntax(errors: list[str]) -> None:
-    files: list[Path] = [SHARED_BRIDGE, SHARED_OTEL, SHARED_CURSOR_OTEL, SHARED_LOGIN, Path(__file__).resolve()]
-    for target_dir, scripts in RECORDER_SCRIPT_TARGETS:
-        for src in scripts:
-            dst = target_dir / src.name
-            if dst.is_file():
-                files.append(dst)
-    for py_file in files:
+    for py_file in (SHARED_BRIDGE, Path(__file__).resolve()):
         if not py_file.is_file():
             continue
         try:
@@ -556,23 +360,16 @@ def validate_python_syntax(errors: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync and validate 23step harness plugin bundles.")
-    parser.add_argument("--sync", action="store_true", help="Sync shared skills, assets, and scripts before checking.")
+    parser = argparse.ArgumentParser(description="Sync and validate 23step pure-MCP harness plugins.")
+    parser.add_argument("--sync", action="store_true", help="Sync shared skills and assets before checking.")
     parser.add_argument("--check", action="store_true", help="Validate bundles without modifying files.")
-    parser.add_argument(
-        "--from-core",
-        default="",
-        help="Optional path to a 23Step.com checkout to refresh shared/scripts/step23_otel.py and cursor_step23_otel.py.",
-    )
     args = parser.parse_args()
 
-    if args.from_core:
-        sync_from_core(Path(args.from_core).expanduser().resolve())
     if args.sync:
         sync_all()
 
     errors: list[str] = []
-    check_no_hooks_in_mcp_plugins(errors)
+    check_no_hooks_anywhere(errors)
     check_no_secrets_or_dev_urls(errors)
     check_shared_sync(errors)
     validate_claude(errors)
@@ -586,9 +383,7 @@ def main() -> int:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
-    print(
-        "OK: all 5 MCP plugins (23step) and all 5 telemetry recorder plugins (23step-recorder) validated cleanly."
-    )
+    print("OK: all 5 pure-MCP plugins (23step) validated cleanly with 0 hooks.")
     return 0
 
 
