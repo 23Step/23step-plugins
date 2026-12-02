@@ -6,7 +6,7 @@
     "url": "https://23step.com"
   },
   "metadata": {
-    "description": "Official 23step plugin catalog for OpenAI Codex: pure-MCP inspection (23step) and telemetry recording hooks (23step-recorder).",
+    "description": "Official 23step pure-MCP inspection plugin and agent skills for OpenAI Codex (zero hooks, zero local binaries).",
     "version": "1.0.0"
   },
   "plugins": [
@@ -15,12 +15,6 @@
       "version": "1.0.0",
       "source": "./plugins/codex",
       "description": "Inspect recorded 23step agent runs, logs, diffs, screenshots, and Session Marketplace reports (Catch, Aegis, Attest, Lore, Stride, SchemaWatch, TestForge, ShipLog) via MCP."
-    },
-    {
-      "name": "23step-recorder",
-      "version": "1.0.0",
-      "source": "./plugins/codex-recorder",
-      "description": "Automatically record OpenAI Codex session telemetry (prompts, tool calls, commands, and responses) to 23step via lifecycle hooks and browser OAuth login."
     }
   ]
 }
