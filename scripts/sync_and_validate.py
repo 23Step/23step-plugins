@@ -267,10 +267,8 @@ def validate_copilot(errors: list[str]) -> None:
     mcp = load_json(pdir / "mcp.json", errors)
     if isinstance(mcp, dict):
         srv = (mcp.get("mcpServers") or {}).get("23step") or {}
-        if srv.get("type") != "http" or srv.get("url") != EXPECTED_MCP_URL:
-            errors.append("Copilot mcp.json must declare type='http' and production url")
-        if srv.get("tools") != ["*"]:
-            errors.append("Copilot mcp.json must declare tools: ['*']")
+        if srv.get("type") != "streamable-http" or srv.get("url") != EXPECTED_MCP_URL:
+            errors.append("Copilot mcp.json must declare type='streamable-http' and production url")
 
 
 def validate_cursor(errors: list[str]) -> None:

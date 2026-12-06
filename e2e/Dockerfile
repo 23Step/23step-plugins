@@ -32,14 +32,16 @@ RUN set -eux; \
     chmod 0440 /etc/sudoers.d/runner; \
     mkdir -p /workspace && chown -R runner:runner /workspace
 
-# 2. Install Claude Code (`claude`), OpenAI Codex (`codex`), and Gemini CLI (`gemini`).
+# 2. Install Claude Code (`claude`), GitHub Copilot CLI (`copilot`), OpenAI Codex (`codex`), and Gemini CLI (`gemini`).
 RUN set -eux; \
     npm install -g --no-audit --no-fund \
       @anthropic-ai/claude-code \
+      @github/copilot \
       @openai/codex \
       @google/gemini-cli; \
     npm cache clean --force; \
     claude --version; \
+    copilot --version; \
     codex --version; \
     gemini --version
 

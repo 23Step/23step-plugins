@@ -2,11 +2,8 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
     "23step": {
-      "type": "http",
-      "url": "https://mcp.23step.com/mcp",
-      "tools": [
-        "*"
-      ]
+      "type": "streamable-http",
+      "url": "https://mcp.23step.com/mcp"
     }
   }
 }
