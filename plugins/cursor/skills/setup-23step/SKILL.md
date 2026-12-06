@@ -56,3 +56,5 @@ brew install 23step/tap/23step   # or: pip install 23step
 23step login --api https://23step.your-domain.example
 23step hooks install --global claude cursor codex gemini antigravity
 ```
+
+To deploy the hook-based **`23step-recorder`** plugin via a self-hosted or enterprise harness marketplace / MDM instead of the CLI, use [`23Step/23step-marketplace`](https://github.com/23Step/23step-marketplace) (this `23Step/23step-plugins` repository stays strictly zero-hook for public directory listings).

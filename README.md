@@ -11,6 +11,7 @@ This repository ships the zero-hook, zero-binary **`23step`** marketplace bundle
 > 23step hooks install --global claude cursor codex gemini antigravity
 > ```
 > See [open.23step.com](https://open.23step.com) (100% local & Docker self-host) or [23step.com/getting-started](https://23step.com/getting-started) (23step Cloud).
+> For hook-based plugin marketplace and enterprise MDM distribution (`23step-recorder`), see [`23Step/23step-marketplace`](https://github.com/23Step/23step-marketplace).
 
 ## Supported Harnesses (`23step` — Pure MCP + Skills, Zero Hooks)
 
