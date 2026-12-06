@@ -1,6 +1,6 @@
 # 23step Official Agent IDE Extensions & Skills
 
-Official pure-MCP extensions and agent skills for **[23step](https://23step.com)** across **Claude Code**, **Cursor**, **OpenAI Codex**, **Gemini CLI**, and **Antigravity**.
+Official pure-MCP extensions and agent skills for **[23step](https://23step.com)** across **Claude Code**, **GitHub Copilot CLI**, **Cursor**, **OpenAI Codex**, **Gemini CLI**, and **Antigravity**.
 
 This repository ships the zero-hook, zero-binary **`23step`** marketplace bundle so developers can connect any supported coding agent directly to `https://mcp.23step.com/mcp` via native **MCP OAuth 2.1** and immediately inspect recorded runs, logs, diffs, screenshots, and Session Marketplace reports (**Catch**, **Aegis**, **Attest**, **Lore**, **Stride**, **SchemaWatch**, **TestForge**, and **ShipLog**).
 
@@ -18,6 +18,7 @@ This repository ships the zero-hook, zero-binary **`23step`** marketplace bundle
 | Harness | Bundle Path | Root Catalog / Entry | Install Command |
 | :--- | :--- | :--- | :--- |
 | **Claude Code** | [`plugins/claude/`](plugins/claude/) | `.claude-plugin/marketplace.json` | `/plugin marketplace add 23Step/23step-plugins` → `/plugin install 23step@23step` |
+| **GitHub Copilot CLI** | [`plugins/copilot/`](plugins/copilot/) | `.github/plugin/marketplace.json` | `copilot plugin marketplace add 23Step/23step-plugins` → `copilot plugin install 23step@23step` |
 | **Cursor** | [`plugins/cursor/`](plugins/cursor/) | `.cursor-plugin/marketplace.json` | Add `23Step/23step-plugins` as a marketplace → install `23step` |
 | **OpenAI Codex** | [`plugins/codex/`](plugins/codex/) | `.agents/plugins/marketplace.json` | `codex plugin marketplace add 23Step/23step-plugins` → `codex plugin add 23step@23step` |
 | **Gemini CLI** | [`plugins/gemini/`](plugins/gemini/) | `gemini-extension.json` (root) | `gemini extensions install https://github.com/23Step/23step-plugins` |
