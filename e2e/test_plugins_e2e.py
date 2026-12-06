@@ -189,6 +189,41 @@ def test_claude(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     print("    PASS [claude]")
 
 
+def test_copilot(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
+    print("==> [copilot] Installing and testing pure-MCP 23step")
+    ver = run_cmd(["copilot", "--version"]).stdout.strip().splitlines()[0]
+    print(f"    copilot version: {ver}")
+
+    run_cmd(["copilot", "plugin", "marketplace", "add", str(ROOT)])
+    browse = run_cmd(["copilot", "plugin", "marketplace", "browse", "23step"]).stdout
+    assert "23step" in browse, f"Missing 23step in marketplace browse:\n{browse}"
+
+    inst = run_cmd(["copilot", "plugin", "install", "23step@23step"])
+    combined_inst = inst.stdout + "\n" + inst.stderr
+    assert "Installed 4 skills" in combined_inst, f"Expected 4 skills installed:\n{combined_inst}"
+    assert "Skipped MCP server" not in combined_inst and "unknown transport" not in combined_inst, (
+        f"Unexpected MCP warning during install:\n{combined_inst}"
+    )
+
+    listed = json.loads(run_cmd(["copilot", "plugin", "list", "--json"]).stdout)
+    entry = next((p for p in listed if p.get("name") == "23step"), None)
+    assert entry and entry.get("enabled") is True and entry.get("marketplace") == "23step", listed
+    root_path = Path(entry["rootPath"]).resolve()
+    assert root_path == (ROOT / "plugins" / "copilot").resolve(), root_path
+    assert not (root_path / "hooks").exists() and not (root_path / "hooks.json").exists()
+    assert not (root_path / "com.github.copilot").exists()
+    assert {p.name for p in (root_path / "skills").iterdir() if p.is_dir()} == EXPECTED_SKILLS
+
+    mcp_get = run_cmd(["copilot", "mcp", "get", "23step"])
+    assert "Status: Enabled" in mcp_get.stdout, mcp_get.stdout
+    assert "URL: https://mcp.23step.com/mcp" in mcp_get.stdout, mcp_get.stdout
+    assert "Source: Plugin" in mcp_get.stdout, mcp_get.stdout
+    assert "Tools: * (all)" in mcp_get.stdout, mcp_get.stdout
+
+    verify_streamable_http_roundtrip(mock_server.mcp_url, f"Bearer {mock_token}")
+    print("    PASS [copilot]")
+
+
 def test_codex(mock_server: Mock23StepMCPServer, mock_token: str) -> None:
     print("==> [codex] Installing and testing pure-MCP 23step")
     ver = run_cmd(["codex", "--version"]).stdout.strip()
@@ -317,7 +352,7 @@ def test_live_23step() -> None:
 
 def main() -> int:
     target = (os.environ.get("STEP23_E2E_TARGET", "all") or "all").strip().lower()
-    valid = {"all", "claude", "codex", "cursor", "gemini", "antigravity", "live"}
+    valid = {"all", "claude", "copilot", "codex", "cursor", "gemini", "antigravity", "live"}
     if target not in valid:
         print(f"Unknown STEP23_E2E_TARGET={target!r}; expected one of {sorted(valid)}", file=sys.stderr)
         return 2
@@ -330,6 +365,8 @@ def main() -> int:
 
         if target in ("all", "claude"):
             test_claude(mock_server, mock_token)
+        if target in ("all", "copilot"):
+            test_copilot(mock_server, mock_token)
         if target in ("all", "codex"):
             test_codex(mock_server, mock_token)
         if target in ("all", "gemini"):

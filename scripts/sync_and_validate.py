@@ -29,6 +29,7 @@ SHARED_BRIDGE = ROOT / "shared" / "scripts" / "mcp_bridge.py"
 SKILL_TARGETS = [
     ROOT / "skills",  # Root Gemini CLI extension auto-discovery
     ROOT / "plugins" / "claude" / "skills",
+    ROOT / "plugins" / "copilot" / "skills",
     ROOT / "plugins" / "cursor" / "skills",
     ROOT / "plugins" / "codex" / "skills",
     ROOT / "plugins" / "gemini" / "skills",
@@ -44,6 +45,7 @@ ASSET_TARGETS = [
 
 PURE_MCP_PLUGIN_DIRS = [
     ROOT / "plugins" / "claude",
+    ROOT / "plugins" / "copilot",
     ROOT / "plugins" / "cursor",
     ROOT / "plugins" / "codex",
     ROOT / "plugins" / "gemini",
@@ -245,6 +247,30 @@ def validate_claude(errors: list[str]) -> None:
             errors.append("Claude .mcp.json must declare type='http' and production url")
 
 
+def validate_copilot(errors: list[str]) -> None:
+    validate_marketplace(
+        ROOT / ".github" / "plugin" / "marketplace.json",
+        [("23step", "./plugins/copilot")],
+        errors,
+    )
+    pdir = ROOT / "plugins" / "copilot"
+    manifest = load_json(pdir / "plugin.json", errors)
+    if isinstance(manifest, dict):
+        if manifest.get("name") != "23step" or not KEBAB_PATTERN.match(manifest["name"]):
+            errors.append("Invalid Copilot plugin.json name")
+        if "hooks" in manifest:
+            errors.append("Copilot MCP plugin.json must not declare hooks")
+        if manifest.get("$schema") != "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json":
+            errors.append("Copilot plugin.json must declare Agent Plugins 1.0 $schema")
+    if (pdir / "com.github.copilot").exists():
+        errors.append("Copilot pure-MCP plugin must not ship com.github.copilot hooks")
+    mcp = load_json(pdir / "mcp.json", errors)
+    if isinstance(mcp, dict):
+        srv = (mcp.get("mcpServers") or {}).get("23step") or {}
+        if srv.get("type") != "streamable-http" or srv.get("url") != EXPECTED_MCP_URL:
+            errors.append("Copilot mcp.json must declare type='streamable-http' and production url")
+
+
 def validate_cursor(errors: list[str]) -> None:
     validate_marketplace(
         ROOT / ".cursor-plugin" / "marketplace.json",
@@ -373,6 +399,7 @@ def main() -> int:
     check_no_secrets_or_dev_urls(errors)
     check_shared_sync(errors)
     validate_claude(errors)
+    validate_copilot(errors)
     validate_cursor(errors)
     validate_codex(errors)
     validate_gemini(errors)
@@ -383,7 +410,7 @@ def main() -> int:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
-    print("OK: all 5 pure-MCP plugins (23step) validated cleanly with 0 hooks.")
+    print("OK: all 6 pure-MCP plugins (23step) validated cleanly with 0 hooks.")
     return 0
 
 
