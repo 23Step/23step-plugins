@@ -37,7 +37,7 @@ For non-interactive CI containers or older clients without browser OAuth support
 
 This `23step` marketplace extension intentionally ships **no hooks** and **no local binaries** so it stays lightweight, read/review-focused, and easy to audit.
 
-To record coding-agent sessions, headless browser clicks, and live Overlay telemetry automatically, install the official Apache-2.0 [`23step` CLI](https://github.com/23Step/23step):
+To record coding-agent sessions, headless browser clicks, and live Overlay telemetry automatically, install the official AGPL-3.0 [`23step` CLI](https://github.com/23Step/23step):
 
 ```bash
 # macOS / Linux (Homebrew) or cross-platform PyPI
@@ -52,7 +52,7 @@ brew install 23step/tap/23step   # or: pip install 23step
 23step hooks install --global --local-server claude cursor codex gemini antigravity
 23step mcp install --global --local all
 
-# Option C — Self-Hosted Docker Team Server (https://github.com/23Step/23step-backend)
+# Option C — Self-Hosted Docker Team Server (https://github.com/23Step/23step)
 23step login --api https://23step.your-domain.example
 23step hooks install --global claude cursor codex gemini antigravity
 ```
