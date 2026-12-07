@@ -5,7 +5,7 @@ Official pure-MCP extensions and agent skills for **[23step](https://23step.com)
 This repository ships the zero-hook, zero-binary **`23step`** marketplace bundle so developers can connect any supported coding agent directly to `https://mcp.23step.com/mcp` via native **MCP OAuth 2.1** and immediately inspect recorded runs, logs, diffs, screenshots, and Session Marketplace reports (**Catch**, **Aegis**, **Attest**, **Lore**, **Stride**, **SchemaWatch**, **TestForge**, and **ShipLog**).
 
 > **Looking to record sessions (Cloud, Self-Hosted Docker, or 100% Local)?**
-> Telemetry recording hooks, local `23step serve`, headless browser CDP capture, and the floating Overlay HUD all ship in the official Apache-2.0 [`23step` CLI](https://github.com/23Step/23step):
+> Telemetry recording hooks, local `23step serve`, headless browser CDP capture, and the floating Overlay HUD all ship in the official AGPL-3.0 [`23step` CLI](https://github.com/23Step/23step):
 > ```bash
 > brew install 23step/tap/23step   # or: pip install 23step
 > 23step hooks install --global claude cursor codex gemini antigravity
