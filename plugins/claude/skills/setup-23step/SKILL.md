@@ -9,7 +9,7 @@ This plugin connects your coding agent to the hosted 23step MCP server (`https:/
 
 ## 1. Sign in with MCP OAuth 2.1 (Recommended)
 
-When your harness connects to `https://mcp.23step.com/mcp`, it receives an OAuth 2.1 `401` challenge pointing to `https://mcp.23step.com/.well-known/oauth-protected-resource` and launches a browser sign-in flow on `https://app.23step.com/oauth/authorize`:
+When your harness connects to `https://mcp.23step.com/mcp`, it receives an OAuth 2.1 `401` challenge pointing to `https://mcp.23step.com/.well-known/oauth-protected-resource/mcp` and launches a browser sign-in flow on `https://app.23step.com/oauth/authorize`:
 
 - **Antigravity:** Open the **23step** plugin card in Plugins Manager and click **Sign in**.
 - **Claude Code:** Run `/mcp` (or `/mcp auth 23step`) and approve access in the browser.
