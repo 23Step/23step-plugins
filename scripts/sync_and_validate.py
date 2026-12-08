@@ -57,6 +57,7 @@ DEV_URL_ALLOWED_FILENAMES = {
 }
 
 ANTIGRAVITY_ALLOWED_FIELDS = {
+    "$schema",
     "name",
     "displayName",
     "version",
@@ -66,6 +67,8 @@ ANTIGRAVITY_ALLOWED_FIELDS = {
     "author",
     "homepage",
     "repository",
+    "license",
+    "keywords",
     "disabled",
 }
 
